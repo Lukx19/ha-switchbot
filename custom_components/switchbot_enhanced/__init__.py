@@ -3,7 +3,7 @@
 import logging
 from typing import Any
 
-import switchbot
+from . import _ble as switchbot
 
 from homeassistant.components import bluetooth
 try:

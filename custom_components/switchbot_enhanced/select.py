@@ -5,8 +5,8 @@ from datetime import timedelta
 import logging
 from typing import override
 
-import switchbot
-from switchbot import MeterProWeatherIcon
+from . import _ble as switchbot
+from ._ble import MeterProWeatherIcon
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.const import EntityCategory

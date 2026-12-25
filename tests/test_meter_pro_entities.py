@@ -3,7 +3,7 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
-from switchbot import SwitchbotModel
+from custom_components.switchbot_enhanced._ble import SwitchbotModel
 
 from homeassistant.exceptions import ServiceValidationError
 from custom_components.switchbot_enhanced.binary_sensor import (
@@ -265,7 +265,7 @@ async def test_weather_condition_select(mock_meter_pro_coordinator):
     assert "pouring" in entity.options
     assert entity.entity_registry_enabled_default is False
 
-    from switchbot import MeterProWeatherIcon
+    from custom_components.switchbot_enhanced._ble import MeterProWeatherIcon
     mock_meter_pro_coordinator.device.get_weather = AsyncMock(
         return_value={"icon": MeterProWeatherIcon.SUNNY}
     )
@@ -601,6 +601,9 @@ async def test_firmware_diagnostic_sensor(mock_meter_pro_coordinator):
 async def test_usb_c_status_binary_sensor(mock_meter_pro_co2_coordinator):
     """Test USB-C status diagnostic binary sensor."""
     mock_meter_pro_co2_coordinator.device.parsed_data = {"power_type_c": True}
+    # Mirror SwitchbotDevice._override_state updating the advertisement cache.
+    device = mock_meter_pro_co2_coordinator.device
+    device._override_state.side_effect = device.parsed_data.update
     mock_meter_pro_co2_coordinator.device.get_power_status = AsyncMock(
         return_value={"plugged_in": True}
     )
@@ -612,4 +615,5 @@ async def test_usb_c_status_binary_sensor(mock_meter_pro_co2_coordinator):
         return_value={"plugged_in": False}
     )
     await sensor._async_read_value()
+    device._override_state.assert_called_once_with({"power_type_c": False})
     assert sensor.is_on is False

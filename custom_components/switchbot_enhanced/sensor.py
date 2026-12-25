@@ -4,7 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import override
 
-import switchbot
+from . import _ble as switchbot
 
 from homeassistant.components.bluetooth import async_last_service_info
 from homeassistant.components.sensor import (
