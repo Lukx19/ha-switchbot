@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, override
 
 from . import _ble as switchbot
 from ._ble import SwitchbotModel
+from .settings_poll import SettingsPoller
 
 from homeassistant.components import bluetooth
 from homeassistant.components.bluetooth.active_update_coordinator import (
@@ -59,6 +60,7 @@ class SwitchbotDataUpdateCoordinator(ActiveBluetoothDataUpdateCoordinator[None])
         self.base_unique_id = base_unique_id
         self.model = model
         self.config_entry = config_entry
+        self.settings = SettingsPoller(self)
         self._ready_event = asyncio.Event()
         self._was_unavailable = True
 

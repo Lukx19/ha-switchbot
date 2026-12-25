@@ -1,6 +1,8 @@
 # SwitchBot Meter Pro (Enhanced) for Home Assistant
 
-## Local compatibility fork 2.0.1
+## Compatibility fork 2.0.2
+
+Settings are read in one batch per meter after startup and every 15 minutes. A batch has a 22-second budget and retries after two minutes if the radio is busy. Measurements still arrive via Bluetooth advertisements. This does not change sampling intervals on the device.
 
 Built from mathismueller/ha-switchbot at `3853284d03efa33f7ec422aa731a5ab231fdf1db`.
 The private `_ble` package comes from [mathismueller/pySwitchbot](https://github.com/mathismueller/pySwitchbot/tree/87e9d5157a4c7b097cbf465aae81ed8fe490dc55) at that linked revision.

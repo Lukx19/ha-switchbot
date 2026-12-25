@@ -1,6 +1,5 @@
 """Number platform for SwitchBot Meter Pro devices."""
 
-from datetime import timedelta
 import logging
 from typing import override
 
@@ -28,7 +27,6 @@ from .coordinator import SwitchbotConfigEntry, SwitchbotDataUpdateCoordinator
 from .entity import SwitchbotConnectionPolledEntity, exception_handler
 
 PARALLEL_UPDATES = 0
-SCAN_INTERVAL = timedelta(days=7)
 _LOGGER = logging.getLogger(__name__)
 _SECONDS_IN_MINUTE = 60
 _MAX_TIME_OFFSET_MINUTES = MAX_TIME_OFFSET // _SECONDS_IN_MINUTE
@@ -281,7 +279,7 @@ class SwitchBotMeterProTemperatureOffsetNumber(
     @override
     async def _async_read_value(self) -> None:
         """Fetch calibration offsets."""
-        offsets = await self._device.get_temperature_humidity_offsets()
+        offsets = await self._read_once(self._device.get_temperature_humidity_offsets)
         self._attr_native_value = offsets["temperature_offset"]
 
 
@@ -321,7 +319,7 @@ class SwitchBotMeterProHumidityOffsetNumber(
     @override
     async def _async_read_value(self) -> None:
         """Fetch calibration offsets."""
-        offsets = await self._device.get_temperature_humidity_offsets()
+        offsets = await self._read_once(self._device.get_temperature_humidity_offsets)
         self._attr_native_value = offsets["humidity_offset"]
 
 
