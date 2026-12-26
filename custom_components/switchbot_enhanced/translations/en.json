@@ -238,9 +238,11 @@
     "step": {
       "init": {
         "data": {
+          "outdoor_co2": "Outdoor CO₂ sensor",
           "retry_count": "Retry count"
         },
         "data_description": {
+          "outdoor_co2": "Optional. Show a CO₂ reading in ppm for comparison after calibration.",
           "retry_count": "How many times to retry sending commands to your SwitchBot devices"
         }
       }

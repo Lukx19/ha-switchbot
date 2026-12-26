@@ -3,7 +3,7 @@
 import logging
 from typing import Any
 
-import switchbot
+from . import _ble as switchbot
 
 from homeassistant.components import bluetooth
 try:
@@ -51,6 +51,7 @@ from .const import (
 )
 from .coordinator import SwitchbotConfigEntry, SwitchbotDataUpdateCoordinator
 from .services import async_setup_services
+from .calibration import setup_wizard
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -155,6 +156,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: SwitchbotConfigEntry) ->
             retry_count=entry.options[CONF_RETRY_COUNT],
         )
 
+    if sensor_type == SupportedModels.METER_PRO_CO2:
+        await setup_wizard(hass)
+
     coordinator = entry.runtime_data = SwitchbotDataUpdateCoordinator(
         hass,
         _LOGGER,
@@ -178,6 +182,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SwitchbotConfigEntry) ->
     await hass.config_entries.async_forward_entry_setups(
         entry, PLATFORMS_BY_TYPE[sensor_type]
     )
+    coordinator.settings.start()
 
 
 async def async_migrate_entry(

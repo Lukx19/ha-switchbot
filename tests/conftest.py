@@ -3,8 +3,8 @@
 from unittest.mock import AsyncMock, MagicMock
 import pytest
 from bleak.backends.device import BLEDevice
-import switchbot
-from switchbot import SwitchbotModel
+from custom_components.switchbot_enhanced import _ble as switchbot
+from custom_components.switchbot_enhanced._ble import SwitchbotModel
 
 from custom_components.switchbot_enhanced.coordinator import SwitchbotDataUpdateCoordinator
 
