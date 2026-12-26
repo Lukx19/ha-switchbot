@@ -164,3 +164,20 @@ async def test_failed_connection_allows_retry(wizard):
     assert not w.button.coordinator.device.calibration_active
     assert not w.button.coordinator.settings.calibration_active
     assert w.cancel_timer is None
+
+
+def test_optional_outdoor_sensor(monkeypatch):
+    hass, conn, registry = MagicMock(), MagicMock(), MagicMock()
+    monkeypatch.setattr(cal.er, "async_get", lambda h: registry)
+    hass.config_entries.async_entries.return_value = [MagicMock(entry_id="area")]
+    registry.async_get_entity_id.return_value = "sensor.renamed"
+    hass.states.get.return_value.attributes = {"unit_of_measurement": "ppm"}
+    assert cal.outdoor_sensor(hass, conn) == "sensor.renamed"
+    registry.async_get_entity_id.assert_called_once_with(
+        "sensor", "outdoor_environment", "area_carbon_dioxide"
+    )
+    conn.user.permissions.check_entity.return_value = False
+    assert cal.outdoor_sensor(hass, conn) is None
+    conn.user.permissions.check_entity.return_value = True
+    hass.config_entries.async_entries.return_value.append(MagicMock(entry_id="away"))
+    assert cal.outdoor_sensor(hass, conn) is None

@@ -21,7 +21,7 @@ def test_dialog(width, height):
             const meter = {entity_id:"button.meter",session:"test",name:"Living room"};
             document.querySelector("home-assistant").hass = {
               connection: {subscribeMessage(f) {
-                window.openWizard = (phase, remaining) => f({...meter,phase,remaining});
+                window.openWizard = (phase, remaining, outdoor_sensor) => f({...meter,phase,remaining,outdoor_sensor});
               }},
               callWS: async ({action}) => {
                 calls.push(action);
@@ -49,4 +49,16 @@ def test_dialog(width, height):
         assert page.locator("h2").inner_text() == "Five minutes elapsed"
         next_button.click()
         assert page.evaluate("calls") == ["prepare", "start", "status", "done"]
+        page.evaluate("""() => {
+            const ha = document.querySelector("home-assistant").hass;
+            ha.states = {"sensor.outside": {state:"424.7",attributes:{unit_of_measurement:"ppm"}}};
+        }""")
+        page.evaluate("openWizard('place', 0, 'sensor.outside')")
+        assert "425 ppm" in page.locator("#estimate").inner_text()
+        next_button.click()
+        assert "425 ppm" in page.locator("#estimate").inner_text()
+        page.evaluate("""document.querySelector("home-assistant").hass.states["sensor.outside"].state="unavailable" """)
+        page.clock.fast_forward(61000)
+        assert page.locator("#estimate").is_hidden()
+        assert next_button.inner_text() == "Start calibration"
         browser.close()

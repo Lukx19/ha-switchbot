@@ -7,6 +7,7 @@
   let active;
   function show(state) {
     active?.dismiss();
+    const outdoor = state.outdoor_sensor;
     const host = document.createElement("div");
     document.body.append(host);
     const root = host.attachShadow({mode: "open"});
@@ -35,6 +36,7 @@
         button:disabled {opacity:.55;cursor:default}
         #clock {font-size:44px;font-weight:500;line-height:1.2;font-variant-numeric:tabular-nums;text-align:center;margin-top:18px}
         progress {width:100%;height:10px;accent-color:var(--primary-color,#007ca6)}
+        #estimate {font-size:14px;margin-bottom:0}
         #error {color:var(--error-color,#b44120);font-size:14px}
         @media(max-height:740px), (max-width:380px){dialog{padding:17px;font-size:15px;line-height:1.35}nav{margin:10px 0 16px} h2{font-size:21px} li{margin:6px 0} aside{margin-top:12px;padding:10px} footer{margin-top:15px} button{padding:9px 12px}}
       </style>
@@ -44,7 +46,7 @@
         <h2 tabindex="-1" id="title" aria-live="polite"></h2>
         <div id="body"></div>
         <section hidden><div id="clock" role="timer"></div><progress aria-label="Time elapsed"></progress></section>
-        <aside></aside><p role="alert" id="error"></p>
+        <aside></aside><p hidden id="estimate"></p><p role="alert" id="error"></p>
         <footer><button id="back"></button><button id="next"></button></footer>
       </dialog>`;
     const el = s => root.querySelector(s);
@@ -91,6 +93,13 @@
       el("#title").textContent = title;
       el("#body").innerHTML = body; // Only static instructions are passed here.
       el("aside").textContent = note;
+      const estimate = el("#estimate");
+      const sensor = outdoor && hass()?.states?.[outdoor];
+      const ppm = Number(sensor?.state);
+      estimate.hidden = !(sensor?.attributes?.unit_of_measurement === "ppm" &&
+        Number.isFinite(ppm) && ppm > 0);
+      estimate.textContent = estimate.hidden ? "" :
+        "Outdoor CO₂ estimate ≈ " + Math.round(ppm) + " ppm · Open-Meteo regional model. For comparison only.";
       back.hidden = step === 4 || !label;
       back.textContent = "Cancel";
       back.onclick = () => send("cancel");

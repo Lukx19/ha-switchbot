@@ -1,5 +1,11 @@
 # SwitchBot Meter Pro (Enhanced) for Home Assistant
 
+## Optional outdoor estimate in 2.1.2
+
+Enable air quality in [Outdoor Environment](https://github.com/nuggetz/ha-outdoor-environment) to show a regional CO₂ estimate in the wizard. The wizard reads an existing Home Assistant sensor, even if renamed. It hides the estimate if the sensor is missing, unavailable, unreadable or ambiguous. Calibration works without this integration.
+
+[Open-Meteo](https://open-meteo.com/en/docs/air-quality-api) models CO₂ about 10 metres above ground on an approximately 11 km grid. Local conditions can differ. The estimate is for comparison only and is never sent to the meter.
+
 ## Bluetooth settings in 2.1.1
 
 Scheduled settings reads wait for a recent Bluetooth broadcast. The integration allows up to 20 seconds per read and 40 seconds per batch, then releases the connection when idle. Temperature, humidity and CO₂ continue to come from broadcasts. The meter controls how often it measures CO₂.

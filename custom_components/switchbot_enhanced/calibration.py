@@ -15,10 +15,11 @@ from homeassistant.components import (
 from homeassistant.components import websocket_api as ws
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later
 
 _LOGGER = logging.getLogger(__name__)
-URL = "/switchbot_enhanced/calibration-2.1.0.js"
+URL = "/switchbot_enhanced/calibration-2.1.2.js"
 BUTTONS = "switchbot_enhanced.calibration_buttons"
 CLIENTS = "switchbot_enhanced.calibration_clients"
 WAIT = 60
@@ -48,6 +49,19 @@ def subscribe(hass, connection, msg):
     clients[key] = connection.user.id
     connection.subscriptions[msg["id"]] = lambda: clients.pop(key, None)
     connection.send_result(msg["id"])
+
+
+def outdoor_sensor(hass, connection):
+    """Resolve one unambiguous Outdoor Environment sensor, including renamed entities."""
+    ids = []
+    for entry in hass.config_entries.async_entries("outdoor_environment"):
+        entity_id = er.async_get(hass).async_get_entity_id(
+            "sensor", "outdoor_environment", f"{entry.entry_id}_carbon_dioxide"
+        )
+        if entity_id and connection.user.permissions.check_entity(entity_id, POLICY_READ):
+            if (state := hass.states.get(entity_id)) and state.attributes.get("unit_of_measurement") == "ppm":
+                ids.append(entity_id)
+    return ids[0] if len(ids) == 1 else None
 
 
 def allowed(connection, entity_id):
@@ -139,7 +153,13 @@ class Calibration:
             self.session = uuid4().hex
             self.owner = user_id
         for conn, key in clients:
-            conn.send_event(key, self.snapshot())
+            payload = self.snapshot()
+            try:
+                if sensor := outdoor_sensor(hass, conn):
+                    payload["outdoor_sensor"] = sensor
+            except Exception:
+                _LOGGER.debug("Optional outdoor CO₂ lookup failed", exc_info=True)
+            conn.send_event(key, payload)
 
     async def step(self, user_id, session, action):
         if not self.session or session != self.session:
