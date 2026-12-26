@@ -26,9 +26,9 @@ def test_dialog(width, height):
               callWS: async ({action}) => {
                 if (action === "signal") return window.signal || {rssi:-77,age:3};
                 calls.push(action);
-                const phase = {prepare:"waiting", start:"running", status:"finished",
+                const phase = {already_outside:"waiting", prepare:"waiting", start:"running", status:"finished",
                                done:"idle", cancel:"idle"}[action];
-                return {...meter, phase, remaining:action==="prepare" ? 60 : 300};
+                return {...meter, phase, remaining:action==="already_outside" ? 0 : action==="prepare" ? 60 : 300};
               }
             };
         }""")
@@ -75,4 +75,11 @@ def test_dialog(width, height):
         page.clock.fast_forward(61000)
         assert page.locator("#estimate").is_hidden()
         assert next_button.inner_text() == "Start calibration"
+        page.evaluate("openWizard('waiting', 42)")
+        assert "Cooling down" in page.locator("h2").inner_text()
+        assert next_button.inner_text() == "Skip"
+        next_button.click()
+        assert next_button.inner_text() == "Start calibration"
+        assert page.evaluate("calls.at(-1)") == "already_outside"
+        assert page.evaluate("calls.filter(c => c === 'start').length") == 1
         browser.close()

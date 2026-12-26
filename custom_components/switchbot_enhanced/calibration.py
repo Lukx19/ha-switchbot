@@ -19,7 +19,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later
 
 _LOGGER = logging.getLogger(__name__)
-URL = "/switchbot_enhanced/calibration-2.1.3.js"
+URL = "/switchbot_enhanced/calibration-2.1.4.js"
 BUTTONS = "switchbot_enhanced.calibration_buttons"
 CLIENTS = "switchbot_enhanced.calibration_clients"
 CONNECT_TIMEOUT = 45
@@ -78,7 +78,7 @@ def allowed(connection, entity_id):
         vol.Required("entity_id"): str,
         vol.Required("session"): str,
         vol.Required("action"): vol.In(
-            ["prepare", "start", "status", "cancel", "done", "signal"]
+            ["prepare", "already_outside", "start", "status", "cancel", "done", "signal"]
         ),
     }
 )
@@ -188,6 +188,9 @@ class Calibration:
             raise ValueError("Open the wizard again to continue.")
         if action == "prepare" and self.phase == "place":
             self.phase, self.until = "waiting", time.time() + WAIT
+        elif action == "already_outside" and self.phase == "waiting" and time.time() < self.until:
+            # Acknowledge preparation only. Starting still requires a separate action.
+            self.phase, self.until = "waiting", time.time()
         elif action == "cancel" or (
             action == "done" and self.phase in ("finished", "unconfirmed")
         ):

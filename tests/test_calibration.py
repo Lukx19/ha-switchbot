@@ -198,3 +198,21 @@ def test_signal_is_passive_and_reports_age(monkeypatch):
     lookup.return_value = MagicMock(rssi=-77, time=cal.time.monotonic() - 13)
     assert cal.signal_info(button) == {"rssi": -77, "age": 13}
     button.coordinator.device.calibrate_co2_sensor.assert_not_called()
+
+
+async def test_already_outside_requires_separate_start(wizard):
+    w = wizard
+    with pytest.raises(ValueError):
+        await w.step("user", w.session, "already_outside")
+    await w.step("user", w.session, "prepare")
+    with pytest.raises(ValueError):
+        await w.step("other", w.session, "already_outside")
+    result = await w.step("user", w.session, "already_outside")
+    assert result["phase"] == "waiting" and result["remaining"] == 0
+    send = w.button.coordinator.device.calibrate_co2_sensor
+    send.assert_not_awaited()
+    await w.step("user", w.session, "start")
+    with pytest.raises(ValueError):
+        await w.step("user", w.session, "already_outside")
+    assert w.phase == "running"
+    send.assert_awaited_once()

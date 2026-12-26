@@ -80,7 +80,7 @@
           rssi >= -65 ? "good" : rssi > -75 ? "fair" : "weak";
         line.dataset.level = level;
         const label = {good:"Good signal", fair:"Fair signal", weak:"Weak signal",
-          unknown:"Signal may be stale"}[level];
+          unknown:"Old reading"}[level];
         line.textContent = !valid ? "Bluetooth signal unavailable" :
           "Bluetooth · " + label + " · " + rssi + " dBm · heard " + age + "s ago";
         if (level !== "good" && state.phase === "place") {
@@ -151,7 +151,7 @@
       estimate.hidden = !(sensor?.attributes?.unit_of_measurement === "ppm" &&
         Number.isFinite(ppm) && ppm > 0);
       estimate.textContent = estimate.hidden ? "" :
-        "Outdoor CO₂ estimate ≈ " + Math.round(ppm) + " ppm · Open-Meteo regional model. For comparison only.";
+        "Outdoor CO₂ estimate ≈ " + Math.round(ppm) + " ppm · Open-Meteo. For comparison only.";
       back.hidden = step === 4 || !label;
       back.textContent = "Cancel";
       back.onclick = () => send("cancel");
@@ -179,8 +179,8 @@
     }
     function confirmStart() {
       el("section").hidden = true;
-      page(3, "Ready to calibrate?", "<p>Confirm the meter has spent a full minute outdoors in fresh air. Leave it still for the next <b>five minutes</b>.</p>",
-        "This changes the meter’s CO₂ calibration. Once started, closing this window cannot stop it.",
+      page(3, "Ready to calibrate?", "<p>Start after one minute in fresh air. Keep the meter still for <b>five minutes</b>.</p>",
+        "Closing this window won’t stop calibration.",
         "Start calibration", "start");
     }
     function render(data) {
@@ -189,31 +189,32 @@
       el("section").hidden = true;
       if (data.phase === "place") {
         page(1, "Place the meter outdoors",
-          "<p>Allow six minutes in fresh air.</p><ul><li>Use a dry, stable spot in the shade. Keep vents clear.</li><li>Step away to avoid breathing on it. Keep away from exhaust and air outlets.</li><li>Keep the meter within Bluetooth range of Home Assistant’s adapter or proxy.</li></ul>",
-          "No exact height or angle is specified. Use the stand for stability.",
+          "<p>Allow six minutes in fresh air.</p><ul><li>Use a dry, stable spot in the shade. Keep vents clear.</li><li>Step away to avoid breathing on it. Keep away from exhaust and air outlets.</li><li>Stay within Bluetooth range of Home Assistant.</li></ul>",
+          "Use the stand. Any height or angle is fine.",
           "It’s outside", "prepare");
       } else if (data.phase === "waiting") {
         if (data.remaining <= 0) return confirmStart();
-        page(2, "Let fresh air circulate", "<p>Leave the meter in place. Keep people away from the sensor while it settles.</p>",
-          "Calibration starts only after you confirm on the next screen.", "Cancel", "cancel");
-        back.hidden = true;
+        page(2, "Cooling down before calibration",
+          "<p>Let the meter cool down in fresh air. Calibration hasn’t started yet.</p>",
+          "Already outside for a minute? Tap Skip.",
+          "Skip", "already_outside");
         countdown(60);
       } else if (data.phase === "sending") {
         page(3, "Contacting the meter…", "<p>Waiting for a Bluetooth response. Leave the meter still.</p>",
-          "Do not send another command.");
+          "Please wait. Don’t try again yet.");
         timer = setInterval(() => send("status"), 1500);
       } else if (data.phase === "running" || data.phase === "uncertain") {
         const ok = data.phase === "running";
         page(4, ok ? "Calibrating CO₂" : "Start not confirmed",
-          ok ? "<p>The meter accepted the command. Keep it still outdoors until the timer ends.</p>" :
+          ok ? "<p>Keep the meter still outdoors until the timer ends.</p>" :
                "<p>The meter may have started. Keep it still outdoors for five minutes and do not retry yet.</p>",
-          "Estimated time remaining. You can close this window and press Calibrate again to check progress.");
+          "Tap Calibrate again to reopen this timer.");
         if (data.remaining > 0) countdown(300);
         else timer = setInterval(() => send("status"), 1000);
       } else {
         page(4, "Five minutes elapsed",
           "<p>While still outdoors, press the top button once to refresh the reading. Check the CO₂ value before bringing the meter inside.</p>",
-          data.phase === "finished" ? "The meter acknowledged the start. It does not report whether calibration succeeded." :
+          data.phase === "finished" ? "The meter confirmed the start only. Check the reading." :
             "The start was never confirmed. Check Bluetooth range and the outdoor reading before trying again.",
           "Done", "done");
       }

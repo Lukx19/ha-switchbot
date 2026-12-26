@@ -21,7 +21,7 @@ Scheduled settings reads wait for a recent Bluetooth broadcast. The integration 
 Refresh the Home Assistant page after updating. Open your Meter Pro CO₂ device and press **Calibrate CO2 sensor**. The first press only opens the wizard. Automations that previously pressed this button will no longer start a calibration.
 
 1. Place the meter outdoors in fresh air within Bluetooth range of the Home Assistant adapter or proxy. Use a stable, dry spot in the shade, keep the vents clear and step away from the sensor. Avoid exhaust and air outlets. SwitchBot specifies no exact height, angle or direction.
-2. Select **It’s outside** and leave it there for one minute. You can still cancel.
+2. Select **It’s outside** to start a one-minute countdown while the meter cools down and settles in fresh air. If it has already been outside at this spot for at least a minute, select **Skip** to go straight to confirmation. Calibration has not started yet.
 3. Select **Start calibration** to send the Bluetooth command once. Keep the meter still for five minutes. Closing the window does not stop the meter. Press the same button to reopen the countdown.
 4. Check a fresh reading outdoors. The timer estimates when calibration should finish. The device does not report a final success flag. If the start response was lost, wait for the full timer before considering a retry.
 
