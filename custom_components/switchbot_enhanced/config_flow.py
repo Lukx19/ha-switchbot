@@ -475,7 +475,10 @@ class SwitchbotOptionsFlowHandler(OptionsFlow):
                 CONF_OUTDOOR_CO2,
                 description={"suggested_value": self.config_entry.options.get(CONF_OUTDOOR_CO2)},
             )] = selector.EntitySelector(
-                selector.EntitySelectorConfig(domain="sensor", device_class="carbon_dioxide")
+                selector.EntitySelectorConfig(filter=[
+                    selector.EntityFilterSelectorConfig(domain="sensor", integration=domain, device_class="carbon_dioxide")
+                    for domain in ("outdoor_environment", "open_meteo_air_quality")
+                ])
             )
         return self.async_show_form(
             step_id="init", data_schema=probatio.Schema(options)

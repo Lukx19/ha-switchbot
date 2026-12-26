@@ -50,6 +50,7 @@ from .const import (
     SupportedModels,
 )
 from .coordinator import SwitchbotConfigEntry, SwitchbotDataUpdateCoordinator
+from .history import MeterHistory, history_store
 from .services import async_setup_services
 from .calibration import setup_wizard
 
@@ -178,11 +179,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: SwitchbotConfigEntry) ->
             translation_placeholders={"address": address},
         )
 
+    if sensor_type == SupportedModels.METER_PRO_CO2:
+        coordinator.settings.history = MeterHistory(hass, entry)
+        await coordinator.settings.history.load()
+
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     await hass.config_entries.async_forward_entry_setups(
         entry, PLATFORMS_BY_TYPE[sensor_type]
     )
     coordinator.settings.start()
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: SwitchbotConfigEntry) -> None:
+    """Remove local samples when the device is deleted."""
+    await history_store(hass, entry).async_remove()
 
 
 async def async_migrate_entry(

@@ -46,6 +46,7 @@ class SettingsPoller:
     def __init__(self, coordinator):
         self.coordinator = coordinator
         self.readers = {}
+        self.history = None
         self.lock = asyncio.Lock()
         self._stop = None
         self._closed = False
@@ -62,6 +63,13 @@ class SettingsPoller:
         self._stop = async_call_later(hass, 3, self._run)
 
     @callback
+    def on_reconnect(self):
+        """Bring the next scheduled download forward after a Bluetooth gap."""
+        if self.history and self._stop and not self._closed:
+            self._stop()
+            self._schedule_first(self.coordinator.hass)
+
+    @callback
     def close(self) -> None:
         self._closed = True
         if self._stop:
@@ -69,6 +77,7 @@ class SettingsPoller:
 
     @callback
     def _run(self, now: datetime) -> None:
+        self._stop = None
         if not self._closed:
             self.coordinator.config_entry.async_create_background_task(
                 self.coordinator.hass, self._refresh(), "SwitchBot settings"
@@ -77,7 +86,7 @@ class SettingsPoller:
     async def _refresh(self) -> None:
         delay = RETRY_SECONDS
         try:
-            if not self.readers:
+            if not self.readers and self.history is None:
                 delay = REFRESH_SECONDS
                 return
             coord = self.coordinator
@@ -86,7 +95,7 @@ class SettingsPoller:
                 # HA's cache until the adapter hears the meter again.
                 delay = CHECK_SECONDS
                 return
-            if await self.read():
+            if await self.read() and not (self.history and self.history.pending):
                 delay = REFRESH_SECONDS
         finally:
             if not self._closed:
@@ -127,6 +136,14 @@ class SettingsPoller:
                             continue
                         if only is None and entity in self.readers:
                             entity.async_write_ha_state()
+                    if only is None and self.history and not self._closed:
+                        try:
+                            await self.history.sync(coord.device)
+                        except (SwitchbotOperationError, ValueError):
+                            _LOGGER.debug("Meter history unavailable", exc_info=True)
+                        except Exception:
+                            _LOGGER.debug("History sync interrupted", exc_info=True)
+                            return False
                 finally:
                     await release_link(coord.device)
         except TimeoutError, BleakError, OSError:

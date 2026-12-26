@@ -102,6 +102,25 @@ class ConnectionProblem(ValueError):
         self.code = code
 
 
+def outdoor_ppm(hass, connection, preferred):
+    """Use only a registered Open-Meteo CO₂ entity from a loaded integration."""
+    values = []
+    for domain in ("outdoor_environment", "open_meteo_air_quality"):
+        if domain not in hass.config.components:
+            continue
+        for entry in hass.config_entries.async_entries(
+            domain, include_ignore=False, include_disabled=False
+        ):
+            entity_id = er.async_get(hass).async_get_entity_id(
+                "sensor", domain, f"{entry.entry_id}_carbon_dioxide"
+            )
+            if not entity_id or (preferred and preferred != entity_id):
+                continue
+            if (value := readable_ppm(hass, connection, entity_id)) is not None:
+                values.append(value)
+    return values[0] if len(values) == 1 else None
+
+
 def readable_ppm(hass, connection, entity_id, after=None):
     if not entity_id or not connection.user.permissions.check_entity(
         entity_id, POLICY_READ
@@ -274,8 +293,7 @@ class Calibration:
             reference = self.button.coordinator.config_entry.options.get(
                 CONF_OUTDOOR_CO2
             )
-            if reference and reference != sensor:
-                payload["outdoor_ppm"] = readable_ppm(hass, connection, reference)
+            payload["outdoor_ppm"] = outdoor_ppm(hass, connection, reference)
         except Exception:
             _LOGGER.debug("Outdoor estimate unavailable", exc_info=True)
         return payload

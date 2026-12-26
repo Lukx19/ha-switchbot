@@ -103,7 +103,15 @@ Refresh Home Assistant after upgrading. On the Meter Pro CO₂ device page, pres
 3. Tap **Start calibration** once. Leave the meter still for five minutes. Tap the device button in Home Assistant again to reopen the timer. If the start is uncertain, wait for the full timer before retrying.
 4. Check the reading outside. The meter can acknowledge the start but does not report a final result. The summary waits for a changed CO₂ value so that an earlier sample is not presented as new. An unchanged measurement can also show **No change yet**.
 
-Optionally select an **Outdoor CO₂ sensor** in the integration options. Its value in ppm is shown for comparison only in the summary, subject to your Home Assistant permissions. It never changes the calibration. See [SwitchBot’s instructions](https://support.switch-bot.com/hc/en-us/articles/26500991854487-How-to-Manually-Calibrate-the-CO2-Level-of-SwitchBot-Meter-Pro-CO2-Monitor).
+The summary automatically shows an outdoor estimate when **Outdoor Environment** or **Open-Meteo Air Quality** provides one readable CO₂ sensor in ppm. If you have several locations, select **Outdoor CO₂ sensor** in the integration options. Without a usable sensor the row stays hidden. The estimate is for comparison only. Enhanced sends no location or weather request and never uses the estimate to adjust the meter. See [SwitchBot’s instructions](https://support.switch-bot.com/hc/en-us/articles/26500991854487-How-to-Manually-Calibrate-the-CO2-Level-of-SwitchBot-Meter-Pro-CO2-Monitor).
+
+### Stored readings after a Bluetooth gap
+
+The Meter Pro CO₂ keeps recording while out of range. Enhanced checks for stored temperature, humidity and CO₂ during scheduled settings reads and after reconnection. Keep the meter in range while it catches up. Each batch reads up to 32 samples. Large gaps take multiple batches. The newest sample may wait for its pair. The meter estimates timestamps and may repeat a CO₂ value across samples.
+
+- For individual readings, run **SwitchBot Enhanced → Get Meter Pro CO₂ history** (`switchbot_enhanced.get_meter_history`) in **Developer tools → Actions** as an administrator. Select the device and read the response. The local cache returns up to seven days or 5,040 samples, whichever is smaller, with Unix timestamps in seconds. Removing the integration entry deletes its cache.
+- With Recorder enabled, use a statistics graph card with `switchbot_enhanced:meter_<lowercase_entry_id>_co2`, `_temperature` or `_humidity`. Search for the device name and “stored” in Developer tools → Statistics. The hourly minimum, mean and maximum use available samples once a later hour arrives. Live entity graphs retain their gaps and old samples do not trigger live automations.
+
 
 ## Bluetooth and settings
 

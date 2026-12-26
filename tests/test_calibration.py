@@ -220,7 +220,11 @@ def test_summary_permissions_and_freshness(wizard, monkeypatch):
     conn.user.permissions.check_entity.return_value = True
     registry = MagicMock()
     monkeypatch.setattr(cal.er, "async_get", lambda h: registry)
-    registry.async_get_entity_id.return_value = "sensor.renamed"
+    registry.async_get_entity_id.side_effect = lambda _, domain, uid: (
+        "sensor.renamed" if domain == cal.DOMAIN else "sensor.outside"
+    )
+    hass.config.components = {"outdoor_environment"}
+    hass.config_entries.async_entries.return_value = [MagicMock(entry_id="home")]
     wizard.button.coordinator.config_entry.options = {
         cal.CONF_OUTDOOR_CO2: "sensor.outside"
     }
@@ -394,3 +398,27 @@ async def test_optional_comparison_sensor_options(model, expected):
     if expected:
         value = {cal.CONF_OUTDOOR_CO2: "sensor.outdoor"}
         assert schema(value)[cal.CONF_OUTDOOR_CO2] == "sensor.outdoor"
+
+
+@pytest.mark.parametrize("provider", ["outdoor_environment", "open_meteo_air_quality"])
+def test_auto_estimate_only_from_installed_provider(provider, monkeypatch):
+    hass, conn, registry = MagicMock(), MagicMock(), MagicMock()
+    monkeypatch.setattr(cal.er, "async_get", lambda h: registry)
+    hass.config.components = set()
+    assert cal.outdoor_ppm(hass, conn, "sensor.outside") is None
+    hass.states.get.assert_not_called()
+    hass.config.components.add(provider)
+    entries = [MagicMock(entry_id="home")]
+    hass.config_entries.async_entries.return_value = entries
+    registry.async_get_entity_id.side_effect = lambda _, domain, uid: {
+        "home_carbon_dioxide": "sensor.renamed",
+        "away_carbon_dioxide": "sensor.away",
+    }.get(uid)
+    state = MagicMock(state="428", attributes={"unit_of_measurement": "ppm"})
+    hass.states.get.return_value = state
+    assert cal.outdoor_ppm(hass, conn, None) == 428
+    entries.append(MagicMock(entry_id="away"))
+    assert cal.outdoor_ppm(hass, conn, None) is None
+    assert cal.outdoor_ppm(hass, conn, "sensor.renamed") == 428
+    state.attributes["unit_of_measurement"] = "ppb"
+    assert cal.outdoor_ppm(hass, conn, "sensor.renamed") is None

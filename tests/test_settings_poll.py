@@ -115,3 +115,19 @@ async def test_batch_and_disconnect_both_hung(meter, monkeypatch):
     assert not await asyncio.wait_for(meter.read(), 1)
     device.disconnect_if_idle.assert_awaited_once()
     assert not meter.lock.locked()
+
+
+async def test_history_on_reconnect_and_background_only(meter, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    schedule = MagicMock()
+    monkeypatch.setattr(poll, "async_call_later", schedule)
+    meter.history = AsyncMock()
+    cancel = meter._stop = MagicMock()
+    meter.on_reconnect()
+    cancel.assert_called_once()
+    schedule.assert_called_once()
+    await meter.read(next(iter(meter.readers)))
+    meter.history.sync.assert_not_called()
+    await meter.read()
+    meter.history.sync.assert_awaited_once_with(meter.coordinator.device)

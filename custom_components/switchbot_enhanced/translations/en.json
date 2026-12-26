@@ -242,7 +242,7 @@
           "retry_count": "Retry count"
         },
         "data_description": {
-          "outdoor_co2": "Optional. Show a CO₂ reading in ppm for comparison after calibration.",
+          "outdoor_co2": "Detected automatically. Choose a sensor if you have several Open-Meteo locations.",
           "retry_count": "How many times to retry sending commands to your SwitchBot devices"
         }
       }
