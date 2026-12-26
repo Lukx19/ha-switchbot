@@ -47,6 +47,8 @@ class SettingsPoller:
         self.coordinator = coordinator
         self.readers = {}
         self.history = None
+        self.preparing = None
+        self._settings_due = 0.0
         self.lock = asyncio.Lock()
         self._stop = None
         self._closed = False
@@ -106,6 +108,7 @@ class SettingsPoller:
         if (
             self._closed
             or self.coordinator.device.calibration_active
+            or (only is None and self.preparing and self.preparing())
             or self.lock.locked()
         ):
             return False
@@ -120,7 +123,14 @@ class SettingsPoller:
         try:
             async with self.lock, asyncio.timeout(BATCH_TIMEOUT):
                 try:
-                    for entity in [only] if only is not None else list(self.readers):
+                    catch_up = (
+                        only is None
+                        and self.history
+                        and self.history.pending
+                        and monotonic() < self._settings_due
+                    )
+                    entities = [only] if only is not None else list(self.readers)
+                    for entity in [] if catch_up else entities:
                         if self._closed or entity not in self.readers:
                             continue
                         try:
@@ -136,10 +146,14 @@ class SettingsPoller:
                             continue
                         if only is None and entity in self.readers:
                             entity.async_write_ha_state()
+                    if only is None and not catch_up:
+                        self._settings_due = monotonic() + REFRESH_SECONDS
                     if only is None and self.history and not self._closed:
+                        if self.preparing and self.preparing():
+                            return False
                         try:
                             await self.history.sync(coord.device)
-                        except (SwitchbotOperationError, ValueError):
+                        except SwitchbotOperationError, ValueError:
                             _LOGGER.debug("Meter history unavailable", exc_info=True)
                         except Exception:
                             _LOGGER.debug("History sync interrupted", exc_info=True)

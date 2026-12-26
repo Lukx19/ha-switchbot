@@ -1,5 +1,6 @@
 """Incremental, read-only Meter Pro CO₂ history over the settings connection."""
 
+import logging
 from collections import defaultdict
 from datetime import UTC, datetime
 from time import time
@@ -11,6 +12,7 @@ from homeassistant.helpers.storage import Store
 from ._ble.meter_pro import parse_history_chunk
 from .const import DOMAIN
 
+_LOGGER = logging.getLogger(__name__)
 UNITS = {"co2": "ppm", "temperature": "°C", "humidity": "%"}
 MAX_RECORDS = 5040
 MAX_AGE = 7 * 86400
@@ -38,7 +40,30 @@ class MeterHistory:
         cutoff = time() - MAX_AGE
         return [r for r in self.data.get("records", []) if r["timestamp"] >= cutoff]
 
+    async def _align_window(self, device, start, step, count, last):
+        """Resolve a one-sample clock error against the last cached reading."""
+        expected = (last["timestamp"] - start) // step
+        paired = count - count % 2
+        if paired < 4 or not -1 <= expected <= paired:
+            return start
+        # A four-record page around the expected overlap covers both neighbours.
+        index = min(paired - 4, max(0, (expected - 1) // 2 * 2))
+        page = await device.get_history_page(index, 4)
+        if len(page) != 18:
+            raise ValueError("Incomplete history overlap")
+        matches = [
+            row["index"]
+            for row in parse_history_chunk(page, start, step, index)
+            if abs(row["index"] - expected) <= 1
+            and all(row[key] == last[key] for key in UNITS)
+        ]
+        # Flat readings are ambiguous. Keep the time-based estimate in that case.
+        if len(matches) == 1:
+            return last["timestamp"] - matches[0] * step
+        return start
+
     async def sync(self, device):
+        batch = BATCH_RECORDS * (4 if self.pending else 1)
         self.pending = False
         info = await device.get_history_range()
         start, end = info["start_time"], info["end_time"]
@@ -54,21 +79,24 @@ class MeterHistory:
 
         # The meter estimates its start epoch anew on each download. Preserve
         # the grid for a growing buffer, align a rolling window by whole steps.
+        rows = self.records()
         anchor = self.data.get("start", start)
         if step == self.data.get("step") and start <= self.data["end"] + step:
             shift = start - anchor
-            if abs(shift) < step and count >= self.data["count"]:
+            if abs(shift) < step and (shift <= 0 or count > self.data["count"]):
                 start = anchor
             else:
                 start = anchor + round(shift / step) * step
 
-        rows = self.records()
+            if rows and shift > 0 and count == self.data["count"]:
+                start = await self._align_window(device, start, step, count, rows[-1])
+
         last = rows[-1]["timestamp"] if rows else 0
         cutoff = max(now - MAX_AGE, last + 1)
         # Each nine-byte block holds two samples. Wait for an unpaired tail.
         index = max(0, count - MAX_RECORDS, (cutoff - start + step - 1) // step)
         index -= index % 2
-        stop = min(count, index + BATCH_RECORDS, (now - start) // step + 1)
+        stop = min(count, index + batch, (now - start) // step + 1)
         stop -= stop % 2
         self.pending = stop < count - count % 2
         try:
@@ -91,6 +119,7 @@ class MeterHistory:
                 index += size
         finally:
             # Commit complete pages even if the BLE connection was lost.
+            updated = self.data
             if rows and rows[-1]["timestamp"] > last:
                 updated = dict(
                     start=start,
@@ -100,14 +129,18 @@ class MeterHistory:
                     records=rows[-MAX_RECORDS:],
                     published_until=self.data.get("published_until", 0),
                 )
-                await self.store.async_save(updated)
-                self.data = updated
-        if rows and "recorder" in self.hass.config.components:
-            until = rows[-1]["timestamp"] // 3600
-            since = self.data.get("published_until", 0)
-            if until > since:
-                self._publish(rows, since, until)
-                updated = {**self.data, "published_until": until}
+            if rows and "recorder" in self.hass.config.components:
+                until = rows[-1]["timestamp"] // 3600
+                since = updated.get("published_until", 0)
+                if until > since:
+                    try:
+                        self._publish(rows, since, until)
+                    except Exception:
+                        # Keep downloaded samples and retry at the next normal poll.
+                        _LOGGER.debug("Recorder import deferred", exc_info=True)
+                    else:
+                        updated = {**updated, "published_until": until}
+            if updated is not self.data:
                 await self.store.async_save(updated)
                 self.data = updated
 

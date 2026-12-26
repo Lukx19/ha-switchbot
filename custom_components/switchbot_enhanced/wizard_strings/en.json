@@ -23,7 +23,7 @@
   "close": "Close",
   "retry": "Try again",
   "busyTitle": "Meter is busy",
-  "busyBody": "Home Assistant is reading settings. Wait a few seconds and try again.",
+  "busyBody": "Home Assistant is using Bluetooth. Wait up to 45 seconds and try again.",
   "rangeTitle": "Meter out of reach",
   "rangeBody": "Check Bluetooth and move closer. Repeat the outdoor minute if you move it.",
   "checkAgain": "Check again",

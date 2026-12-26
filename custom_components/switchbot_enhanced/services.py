@@ -130,7 +130,9 @@ async def async_get_meter_history(call: ServiceCall) -> dict:
     entry = _async_get_switchbot_entry_for_device_id(call.hass, call.data[ATTR_DEVICE_ID])
     history = entry.runtime_data.settings.history
     if history is None:
-        raise ServiceValidationError("History requires a Meter Pro CO₂")
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="history_requires_co2"
+        )
     return {"units": {"timestamp": "Unix seconds", **UNITS}, "records": history.records()}
 
 

@@ -104,7 +104,7 @@ class ConnectionProblem(ValueError):
 
 def outdoor_ppm(hass, connection, preferred):
     """Use only a registered Open-Meteo CO₂ entity from a loaded integration."""
-    values = []
+    candidates = []
     for domain in ("outdoor_environment", "open_meteo_air_quality"):
         if domain not in hass.config.components:
             continue
@@ -116,9 +116,10 @@ def outdoor_ppm(hass, connection, preferred):
             )
             if not entity_id or (preferred and preferred != entity_id):
                 continue
-            if (value := readable_ppm(hass, connection, entity_id)) is not None:
-                values.append(value)
-    return values[0] if len(values) == 1 else None
+            candidates.append(entity_id)
+    if len(candidates) != 1:
+        return None
+    return readable_ppm(hass, connection, candidates[0])
 
 
 def readable_ppm(hass, connection, entity_id, after=None):
@@ -199,6 +200,7 @@ def signal_info(button):
 class Calibration:
     def __init__(self, button):
         self.button = button
+        button.coordinator.settings.preparing = self.preparing
         self.phase = "idle"
         self.until = 0
         self.finished_at = None
@@ -206,6 +208,12 @@ class Calibration:
         self.owner = None
         self.opened_at = 0
         self.cancel_timer = None
+
+    def preparing(self):
+        """Defer background GATT reads until confirmation, cancel or expiry."""
+        return self.phase in ("place", "waiting") and time.time() <= max(
+            self.opened_at, self.until
+        ) + 600
 
     @property
     def notice(self):
@@ -353,7 +361,7 @@ class Calibration:
         if settings.lock.locked():
             raise ConnectionProblem(
                 "meter_busy",
-                "The meter is reading settings. Wait a few seconds and try again.",
+                "Home Assistant is using Bluetooth. Wait up to 45 seconds and try again.",
             )
         # Set the guard before the first await. Never retry a lost acknowledgement.
         prepared_at = self.until
@@ -431,6 +439,7 @@ class Calibration:
             self.schedule()
 
     def close(self):
+        self.button.coordinator.settings.preparing = None
         if self.cancel_timer:
             self.cancel_timer()
             self.cancel_timer = None

@@ -103,7 +103,7 @@ async def test_unreachable_or_busy(wizard):
     await w.step("user", w.session, "prepare")
     w.until -= 61
     async with w.button.coordinator.settings.lock:
-        with pytest.raises(ValueError, match="reading settings"):
+        with pytest.raises(ValueError, match="45 seconds"):
             await w.step("user", w.session, "start")
     cal.bluetooth.async_ble_device_from_address.return_value = None
     with pytest.raises(ValueError, match="Bluetooth"):
@@ -419,6 +419,21 @@ def test_auto_estimate_only_from_installed_provider(provider, monkeypatch):
     assert cal.outdoor_ppm(hass, conn, None) == 428
     entries.append(MagicMock(entry_id="away"))
     assert cal.outdoor_ppm(hass, conn, None) is None
+    hass.states.get.side_effect = {"sensor.renamed": state}.get
+    assert cal.outdoor_ppm(hass, conn, None) is None
     assert cal.outdoor_ppm(hass, conn, "sensor.renamed") == 428
     state.attributes["unit_of_measurement"] = "ppb"
     assert cal.outdoor_ppm(hass, conn, "sensor.renamed") is None
+
+
+async def test_preparation_defers_polls_until_cancel_or_expiry(wizard):
+    preparing = wizard.button.coordinator.settings.preparing
+    assert preparing()
+    await wizard.step("user", wizard.session, "prepare")
+    assert preparing()
+    wizard.opened_at = wizard.until = 1
+    assert not preparing()
+    await wizard.step("user", wizard.session, "cancel")
+    assert not preparing()
+    wizard.close()
+    assert wizard.button.coordinator.settings.preparing is None
