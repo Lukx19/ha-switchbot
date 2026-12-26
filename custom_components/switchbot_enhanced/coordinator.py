@@ -74,6 +74,7 @@ class SwitchbotDataUpdateCoordinator(ActiveBluetoothDataUpdateCoordinator[None])
         # and we actually have a way to connect to the device
         return (
             self.hass.state is CoreState.running
+            and not self.settings.calibration_active
             and self.connectable
             and self.device.poll_needed(seconds_since_last_poll)
             and bool(

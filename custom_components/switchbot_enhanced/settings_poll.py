@@ -28,6 +28,7 @@ class SettingsPoller:
         self.lock = asyncio.Lock()
         self._stop = None
         self._closed = False
+        self.calibration_active = False
 
     @callback
     def start(self) -> None:
@@ -64,7 +65,7 @@ class SettingsPoller:
 
     async def read(self, only=None) -> bool:
         """Serialize reads and retry later if the radio is busy or unreachable."""
-        if self._closed or self.lock.locked():
+        if self._closed or self.calibration_active or self.lock.locked():
             return False
         coord = self.coordinator
         device = bluetooth.async_ble_device_from_address(

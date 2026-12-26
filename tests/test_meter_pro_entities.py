@@ -417,8 +417,10 @@ async def test_meter_pro_buttons(mock_meter_pro_co2_coordinator):
     await force_btn.async_press()
     mock_meter_pro_co2_coordinator.device.force_new_co2_measurement.assert_awaited_once_with(readback=True)
 
-    await calib_btn.async_press()
-    mock_meter_pro_co2_coordinator.device.calibrate_co2_sensor.assert_awaited_once()
+    with patch.object(calib_btn.wizard, "open") as opened:
+        await calib_btn.async_press()
+        opened.assert_called_once()
+    mock_meter_pro_co2_coordinator.device.calibrate_co2_sensor.assert_not_awaited()
 
     await silence_btn.async_press()
     mock_meter_pro_co2_coordinator.device.silence_alarm.assert_awaited_once()

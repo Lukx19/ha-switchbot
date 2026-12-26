@@ -1,6 +1,19 @@
 # SwitchBot Meter Pro (Enhanced) for Home Assistant
 
-## Compatibility fork 2.0.2
+## Guided CO₂ calibration in 2.1.0
+
+Refresh the Home Assistant page after updating. Open your Meter Pro CO₂ device and press **Calibrate CO2 sensor**. The first press only opens the wizard. Automations that previously pressed this button will no longer start a calibration.
+
+1. Place the meter outdoors in fresh air within Bluetooth range of the Home Assistant adapter or proxy. Use a stable, dry spot in the shade, keep the vents clear and step away from the sensor. Avoid exhaust and air outlets. SwitchBot specifies no exact height, angle or direction.
+2. Select **It’s outside** and leave it there for one minute. You can still cancel.
+3. Select **Start calibration** to send the Bluetooth command once. Keep the meter still for five minutes. Closing the window does not stop the meter. Press the same button to reopen the countdown.
+4. Check a fresh reading outdoors. The timer estimates when calibration should finish. The device does not report a final success flag. If the start response was lost, wait for the full timer before considering a retry.
+
+The wizard uses a local Home Assistant frontend module and authenticated WebSocket messages. No additional dashboard card is required. The button exposes `calibration_phase` and `calibration_until` (Unix seconds). Home Assistant notifications mark the start and end of the waiting period.
+
+See [SwitchBot’s calibration procedure](https://support.switch-bot.com/hc/en-us/articles/46064879612567-How-to-Manually-Calibrate-the-CO2-Level-of-SwitchBot-Meter-Pro-CO2-Monitor) and [outdoor reading checks](https://support.switch-bot.com/hc/en-us/articles/28322226696983-What-to-Do-If-SwitchBot-Meter-Pro-CO2-Monitor-Reads-Differently-from-Other-CO2-Sensors).
+
+## Compatibility fork
 
 Settings are read in one batch per meter after startup and every 15 minutes. A batch has a 22-second budget and retries after two minutes if the radio is busy. Measurements still arrive via Bluetooth advertisements. This does not change sampling intervals on the device.
 
@@ -69,7 +82,7 @@ Runs side-by-side with the core Home Assistant `switchbot` integration under its
 * **Refresh Temperature & Humidity (`button.refresh_measurements`)**: Immediately trigger an environmental sensor (temperature and humidity) measurement refresh on the hardware (simulates top button press; does not perform CO2 sampling).
 * **Force CO2 Measurement (`button.force_co2_measurement`)**: Trigger an immediate, fresh NDIR CO2 sensor measurement regardless of the sleep interval, polling the result and updating Home Assistant sensor state.
 * **Silence Alarm (`button.silence_alarm`)**: Mute the active alarm buzzer sound and stop screen flashing.
-* **Calibrate CO2 Sensor (`button.calibrate_co2`)**: Start the 5-minute automated CO2 sensor recalibration routine (place device in ventilated outdoor air first).
+* **Calibrate CO2 Sensor (`button.calibrate_co2`)**: Open the guided outdoor calibration wizard.
 
 ### 5. Diagnostic Sensors (`sensor` & `binary_sensor`)
 * **Firmware Version (`sensor.firmware`)**: Diagnostic sensor displaying the device firmware version (e.g. `1.5`), polled and cached from device basic info.

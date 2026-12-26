@@ -287,7 +287,7 @@ async def test_calibrate_co2_sensor():
     device._send_command.return_value = bytes.fromhex("01")
 
     await device.calibrate_co2_sensor()
-    device._send_command.assert_called_with("570f680b02")
+    device._send_command.assert_called_with("570f680b02", retry=0)
 
 
 @pytest.mark.asyncio
@@ -971,3 +971,15 @@ def test_process_wosensorth_c():
     assert parsed["battery"] == 50
     assert parsed["temperature"] == 20.8
     assert parsed["humidity"] == 58
+
+
+async def test_calibration_blocks_other_commands():
+    device = create_device()
+    device.calibration_active = True
+    device._ensure_connected = AsyncMock()
+    with pytest.raises(SwitchbotOperationError, match="calibration"):
+        await device._send_command_locked("5701", b"")
+    device._ensure_connected.assert_not_awaited()
+    device._execute_command_locked = AsyncMock(return_value=b"\x01")
+    await device._send_command_locked("570f680b02", b"")
+    device._execute_command_locked.assert_awaited_once()

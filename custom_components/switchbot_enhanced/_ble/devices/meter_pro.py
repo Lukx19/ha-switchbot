@@ -730,6 +730,21 @@ class SwitchbotMeterPro(SwitchbotDevice):
 class SwitchbotMeterProCO2(SwitchbotMeterPro):
     """API to control Switchbot Meter Pro CO2."""
 
+    calibration_active = False
+    calibration_write_attempted = False
+
+    async def _send_command_locked(self, key: str, command: bytes) -> bytes:
+        """Check inside the BLE lock so queued commands cannot interrupt calibration."""
+        if self.calibration_active and key != COMMAND_CALIBRATE_CO2_SENSOR:
+            raise SwitchbotOperationError("Wait for CO2 calibration to finish.")
+        return await super()._send_command_locked(key, command)
+
+    async def _execute_command_locked(self, key: str, command: bytes) -> bytes:
+        """Connection setup succeeded. A missing reply from here is ambiguous."""
+        if key == COMMAND_CALIBRATE_CO2_SENSOR:
+            self.calibration_write_attempted = True
+        return await super()._execute_command_locked(key, command)
+
     async def get_co2_data(self) -> dict[str, Any]:
         """
         Get complete live CO2 information (570f69020300), including current CO2 concentration in ppm.
@@ -853,7 +868,7 @@ class SwitchbotMeterProCO2(SwitchbotMeterPro):
         After calling this the calibration runs for about 5 minutes.
         Keep the device still during this process.
         """
-        result = await self._send_command(COMMAND_CALIBRATE_CO2_SENSOR)
+        result = await self._send_command(COMMAND_CALIBRATE_CO2_SENSOR, retry=0)
         self._validate_result("calibrate_co2_sensor", result)
 
     async def set_co2_update_interval(self, seconds: int) -> None:
