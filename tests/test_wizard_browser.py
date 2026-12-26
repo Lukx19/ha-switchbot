@@ -1,11 +1,14 @@
 """Optional Chromium smoke tests with a simulated Home Assistant connection."""
 
+import json
 from pathlib import Path
 
 import pytest
 
 playwright = pytest.importorskip("playwright.sync_api")
-MODULE = Path(__file__).parents[1] / "custom_components/switchbot_enhanced/calibration.js"
+MODULE = (
+    Path(__file__).parents[1] / "custom_components/switchbot_enhanced/calibration.js"
+)
 
 
 @pytest.mark.parametrize(("width", "height"), [(360, 640), (1100, 780)])
@@ -22,7 +25,7 @@ def test_dialog(width, height):
             document.querySelector("home-assistant").hass = {
               connection: {subscribeMessage(f) {
                 window.eventHandler = f;
-                window.openWizard = (phase, remaining, outdoor_sensor) => f({...meter,phase,remaining,outdoor_sensor});
+                window.openWizard = (phase, remaining, outdoor_sensor) => f({strings:window.strings,...meter,phase,remaining,outdoor_sensor});
               }},
               callWS: async ({action}) => {
                 if (action === "signal") return window.signal || {rssi:-77,age:3};
@@ -33,15 +36,26 @@ def test_dialog(width, height):
               }
             };
         }""")
-        page.evaluate("dark => document.querySelector('home-assistant').hass.themes = {darkMode:dark}", width == 360)
+        page.evaluate(
+            "dark => document.querySelector('home-assistant').hass.themes = {darkMode:dark}",
+            width == 360,
+        )
+        strings = json.loads((MODULE.parent / "wizard_strings/en.json").read_text())
+        page.evaluate("s => window.strings = s", strings)
         page.add_script_tag(path=str(MODULE))
         page.evaluate("openWizard('place', 0)")
         line = page.locator("#signal")
         assert "Bluetooth · Weak" in line.inner_text()
         colors = set()
-        for rssi, age, level in [(-75, 2, "weak"), (-74, 3, "fair"), (-66, 4, "fair"),
-                                  (-65, 30, "good"), (-60, 31, "unknown"),
-                                  (None, 0, "unknown"), (-60, 2, "good")]:
+        for rssi, age, level in [
+            (-75, 2, "weak"),
+            (-74, 3, "fair"),
+            (-66, 4, "fair"),
+            (-65, 30, "good"),
+            (-60, 31, "unknown"),
+            (None, 0, "unknown"),
+            (-60, 2, "good"),
+        ]:
             page.evaluate("v => window.signal = v", {"rssi": rssi, "age": age})
             page.clock.fast_forward(3100)
             assert line.get_attribute("data-level") == level
@@ -49,7 +63,10 @@ def test_dialog(width, height):
         assert len(colors) == 4
         assert "Bluetooth · Good" in line.inner_text()
         next_button = page.locator("#next")
-        assert next_button.bounding_box()["y"] + next_button.bounding_box()["height"] <= height
+        assert (
+            next_button.bounding_box()["y"] + next_button.bounding_box()["height"]
+            <= height
+        )
         next_button.click()
         assert page.locator("#clock").inner_text() == "1:00"
         page.clock.fast_forward(61000)
@@ -66,7 +83,7 @@ def test_dialog(width, height):
         assert page.evaluate("calls") == ["prepare", "start", "status", "done"]
         page.evaluate("""() => {
             window.preview = (phase, remaining, data={}) => window.eventHandler({
-                entity_id:"button.meter",session:"test",name:"Living room",phase,remaining,
+                strings:window.strings,entity_id:"button.meter",session:"test",name:"Living room",phase,remaining,
                 outdoor_ppm:425, meter_ppm:439,...data
             });
         }""")
@@ -80,7 +97,7 @@ def test_dialog(width, height):
             assert "439 ppm" in page.locator("#meter").inner_text()
         page.evaluate("preview('finished',0,{outdoor_ppm:null,meter_ppm:null})")
         assert page.locator("#estimate").is_hidden()
-        assert "No new reading" in page.locator("#meter").inner_text()
+        assert "No change yet" in page.locator("#meter").inner_text()
         page.evaluate("openWizard('waiting', 42)")
         assert "Cooling down" in page.locator("h2").inner_text()
         assert next_button.inner_text() == "Skip"

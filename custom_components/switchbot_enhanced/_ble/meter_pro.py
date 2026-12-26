@@ -1,11 +1,27 @@
+"""Meter Pro protocol adapted from mathismueller/pySwitchbot (see LICENSE)."""
+
 import asyncio
-from decimal import ROUND_HALF_UP, Decimal
 import time
+from decimal import ROUND_HALF_UP, Decimal
+from enum import Enum
 from typing import Any
 
-from ..const.meter_pro import MeterProWeatherIcon
-from ..helpers import parse_uint24_be
-from .device import SwitchbotDevice, SwitchbotOperationError
+from switchbot import SwitchbotDevice, SwitchbotOperationError
+from switchbot.helpers import parse_uint24_be
+
+
+class MeterProWeatherIcon(Enum):
+    """Weather icons supported by the Meter Pro CO2 display."""
+
+    NONE = 0
+    SUNNY = 1
+    PARTLY_CLOUDY = 2
+    CLOUDY = 3
+    RAINY = 4
+    POURING = 5
+    SNOWY = 6
+    HEAVY_SNOW = 7
+
 
 SETTINGS_HEADER = "570f68"
 QUERY_HEADER = "570f69"
@@ -127,7 +143,7 @@ def _encode_offset_temperature(temp_offset: float) -> tuple[int, int]:
         return 0, 0
     sign = 0x80 if temp_offset > 0 else 0x00
     int_part = int(abs(temp_offset)) & 0x7F
-    dec_part = int(round(abs(temp_offset) * 10)) % 10
+    dec_part = round(abs(temp_offset) * 10) % 10
     return sign | int_part, dec_part & 0x0F
 
 
@@ -206,6 +222,17 @@ def parse_history_chunk(
 
 class SwitchbotMeterPro(SwitchbotDevice):
     """API to control Switchbot Meter Pro (and Meter Pro CO2, which shares the same base protocol)."""
+
+    calibration_active = False
+
+    async def _start_notify(self) -> None:
+        """Drop a partial connection if notification setup fails under the connect lock."""
+        try:
+            await super()._start_notify()
+        except Exception, asyncio.CancelledError:
+            self._cancel_disconnect_timer()
+            await self._execute_disconnect_with_lock()
+            raise
 
     async def disconnect_if_idle(self) -> None:
         """Release the meter after a settings batch without interrupting a command."""
@@ -464,7 +491,9 @@ class SwitchbotMeterPro(SwitchbotDevice):
             self._button_change_data_source = change_data_source
             change_data_source_byte = "01" if change_data_source else "00"
 
-        payload = f"{COMMAND_BUTTON_FUNCTION}{change_unit_byte}{change_data_source_byte}"
+        payload = (
+            f"{COMMAND_BUTTON_FUNCTION}{change_unit_byte}{change_data_source_byte}"
+        )
         result = await self._send_command(payload)
         self._validate_result("set_button_function", result)
 
@@ -485,13 +514,17 @@ class SwitchbotMeterPro(SwitchbotDevice):
     async def set_factory_temperature_unit(self, fahrenheit: bool = False) -> None:
         """Set factory default temperature unit (00: Celsius, 01: Fahrenheit)."""
         val = "01" if fahrenheit else "00"
-        result = await self._send_command(f"{COMMAND_SET_FACTORY_TEMPERATURE_UNIT}{val}")
+        result = await self._send_command(
+            f"{COMMAND_SET_FACTORY_TEMPERATURE_UNIT}{val}"
+        )
         self._validate_result("set_factory_temperature_unit", result)
 
     async def get_temperature_update_interval(self) -> int:
         """Get the interval in which temperature and humidity are measured in seconds."""
         result = await self._send_command(f"{QUERY_HEADER}0701")
-        result = self._validate_result("get_temperature_update_interval", result, min_length=17)
+        result = self._validate_result(
+            "get_temperature_update_interval", result, min_length=17
+        )
         return (result[15] << 8) | result[16]
 
     async def set_temperature_update_interval(self, seconds: int) -> None:
@@ -522,12 +555,7 @@ class SwitchbotMeterPro(SwitchbotDevice):
         hot_byte = _encode_comfort_temperature(int(hot))
 
         payload = (
-            f"{COMMAND_COMFORTLEVEL}"
-            f"{hot_byte}"
-            f"{wet:02x}"
-            f"{point_five}"
-            f"{cold_byte}"
-            f"{dry:02x}"
+            f"{COMMAND_COMFORTLEVEL}{hot_byte}{wet:02x}{point_five}{cold_byte}{dry:02x}"
         )
         result = await self._send_command(payload)
         self._validate_result("set_comfortlevel", result)
@@ -609,8 +637,12 @@ class SwitchbotMeterPro(SwitchbotDevice):
             )
             mac_1 = ":".join(f"{b:02x}" for b in result[3:9])
             mac_2 = ":".join(f"{b:02x}" for b in result[9:15])
-            data["external_sensor_mac_1"] = mac_1 if mac_1 != "00:00:00:00:00:00" else None
-            data["external_sensor_mac_2"] = mac_2 if mac_2 != "00:00:00:00:00:00" else None
+            data["external_sensor_mac_1"] = (
+                mac_1 if mac_1 != "00:00:00:00:00:00" else None
+            )
+            data["external_sensor_mac_2"] = (
+                mac_2 if mac_2 != "00:00:00:00:00:00" else None
+            )
             data["temperature_update_interval"] = int.from_bytes(result[15:17], "big")
             if len(result) >= 19:
                 data["button_change_data_source"] = bool(result[18] == 1)
@@ -656,7 +688,9 @@ class SwitchbotMeterPro(SwitchbotDevice):
         slot_byte = f"{slot:02x}"
         icon_byte = f"{icon_mode:02x}"
         dev_byte = f"{device_type:02x}"
-        payload = f"{SETTINGS_HEADER}0701{slot_byte}{icon_byte}{dev_byte}{clean_mac.lower()}"
+        payload = (
+            f"{SETTINGS_HEADER}0701{slot_byte}{icon_byte}{dev_byte}{clean_mac.lower()}"
+        )
         result = await self._send_command(payload)
         self._validate_result("set_external_sensor_mac", result)
 
@@ -703,9 +737,7 @@ class SwitchbotMeterPro(SwitchbotDevice):
         """
         b_temp_int, b_temp_dec = _encode_offset_temperature(temperature_offset)
         b_hum = _encode_offset_humidity(humidity_offset)
-        payload = (
-            f"{COMMAND_SET_TEMPERATURE_HUMIDITY_OFFSETS}{b_temp_int:02x}{b_hum:02x}{b_temp_dec:02x}"
-        )
+        payload = f"{COMMAND_SET_TEMPERATURE_HUMIDITY_OFFSETS}{b_temp_int:02x}{b_hum:02x}{b_temp_dec:02x}"
         result = await self._send_command(payload)
         self._validate_result("set_temperature_humidity_offsets", result)
 
@@ -737,7 +769,6 @@ class SwitchbotMeterPro(SwitchbotDevice):
 class SwitchbotMeterProCO2(SwitchbotMeterPro):
     """API to control Switchbot Meter Pro CO2."""
 
-    calibration_active = False
     calibration_write_attempted = False
 
     async def _send_command_locked(self, key: str, command: bytes) -> bytes:
@@ -843,9 +874,7 @@ class SwitchbotMeterProCO2(SwitchbotMeterPro):
     async def get_co2_report_threshold(self) -> int:
         """Get the threshold for CO2 reporting (in ppm)."""
         result = await self._send_command(COMMAND_GET_CO2_REPORT_THRESHOLD)
-        result = self._validate_result(
-            "get_co2_report_threshold", result, min_length=3
-        )
+        result = self._validate_result("get_co2_report_threshold", result, min_length=3)
         return (result[1] << 8) | result[2]
 
     async def get_co2_thresholds(self) -> dict[str, int]:
@@ -987,9 +1016,7 @@ class SwitchbotMeterProCO2(SwitchbotMeterPro):
         if vpd_alert:
             mode_abshumid_dewpoint_vpd += 0x80 if vpd_reverse else 0x60
 
-        temperature_point_five = _get_point_five_byte(
-            temperature_low, temperature_high
-        )
+        temperature_point_five = _get_point_five_byte(temperature_low, temperature_high)
         temperature_low_byte = _encode_comfort_temperature(int(temperature_low))
         temperature_high_byte = _encode_comfort_temperature(int(temperature_high))
 
@@ -1147,9 +1174,7 @@ class SwitchbotMeterProCO2(SwitchbotMeterPro):
         self._validate_result("get_history_info", res_info, min_length=5)
 
         res_range = await self._send_command(COMMAND_GET_HISTORY_RANGE)
-        res_range = self._validate_result(
-            "get_history_range", res_range, min_length=15
-        )
+        res_range = self._validate_result("get_history_range", res_range, min_length=15)
 
         start_ts = int.from_bytes(res_range[1:5], "big")
         end_ts = int.from_bytes(res_range[5:9], "big")
@@ -1191,7 +1216,5 @@ class SwitchbotMeterProCO2(SwitchbotMeterPro):
         for idx in range(0, records_to_read, 4):
             count = min(4, records_to_read - idx)
             chunk = await self.get_history_page(idx, count)
-            all_records.extend(
-                parse_history_chunk(chunk, start_ts, step_seconds, idx)
-            )
+            all_records.extend(parse_history_chunk(chunk, start_ts, step_seconds, idx))
         return all_records

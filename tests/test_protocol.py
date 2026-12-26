@@ -5,7 +5,7 @@ import pytest
 from bleak.backends.device import BLEDevice
 
 from custom_components.switchbot_enhanced._ble import SwitchbotOperationError
-from custom_components.switchbot_enhanced._ble.devices.meter_pro import (
+from custom_components.switchbot_enhanced._ble.meter_pro import (
     MAX_TIME_OFFSET,
     SwitchbotMeterPro,
     SwitchbotMeterProCO2,
@@ -185,7 +185,7 @@ async def test_get_datetime_wrong_response():
         (1709251200, -6, 15, "65e11e04", "06", "0f"),  # 2024-03-01T00:00:00-05:45
     ],
 )
-async def test_set_datetime(  # noqa: PLR0913
+async def test_set_datetime(
     *,
     timestamp: int,
     utc_offset_hours: int,
@@ -537,7 +537,9 @@ async def test_set_external_sensor_mac():
 
     # Slot 2 with switch_display=False
     device._send_command.reset_mock()
-    await device.set_external_sensor_mac("11-22-33-44-55-66", slot=2, switch_display=False)
+    await device.set_external_sensor_mac(
+        "11-22-33-44-55-66", slot=2, switch_display=False
+    )
     device._send_command.assert_called_once_with("570f680701020203112233445566")
 
     # Clear slot 1 with switch_display=True (icon_mode=0x01, device_type=0x00, switches display to 0101)
@@ -680,7 +682,7 @@ async def test_set_alert_temperature_humidity():
 
 
 def test_parse_history_chunk():
-    from custom_components.switchbot_enhanced._ble.devices.meter_pro import parse_history_chunk
+    from custom_components.switchbot_enhanced._ble.meter_pro import parse_history_chunk
 
     chunk = bytes.fromhex("953599953501980198953599953501980198")
     records = parse_history_chunk(chunk, start_ts=1000, step_seconds=120, base_index=0)
@@ -759,9 +761,7 @@ async def test_get_display_data_meter_pro():
     device = create_device()
     # 01 (status), 64 (100% battery, no Type-C), 05 (comfort=0, dec=5), 97 (+23 C), 36 (humidity 54%),
     # 01 (24h, sunny), 07ea (2026), 0a (Oct), 16 (22), 0a (10), 1e (30), 00 (00 sec)
-    device._send_command.return_value = bytes.fromhex(
-        "01640597360107ea0a160a1e00"
-    )
+    device._send_command.return_value = bytes.fromhex("01640597360107ea0a160a1e00")
 
     data = await device.get_display_data()
     device._send_command.assert_called_with("570f6901")
@@ -961,11 +961,20 @@ async def test_refresh_measurements_accepts_05():
 
 
 def test_process_wosensorth_c():
-    from custom_components.switchbot_enhanced._ble.adv_parsers.meter import process_wosensorth_c
+    import switchbot
+    from bleak.backends.scanner import AdvertisementData
+
+    from custom_components.switchbot_enhanced import _ble
 
     # mfr_data: MAC (6) + seq (1) + battery/power (1: 0x80|50 = 0xb2) + temp (3) + extra (2) + co2 (2: 0x03e8 = 1000)
     mfr_data = bytes.fromhex("b0e9fe576185fa b2 08943a 001a 03e8".replace(" ", ""))
-    parsed = process_wosensorth_c(None, mfr_data)
+    device = BLEDevice("AA:BB:CC:DD:EE:FF", "meter", {})
+    data = AdvertisementData(None, {2409: mfr_data}, {}, [], None, -65, ())
+    model = _ble.SwitchbotModel.METER_PRO_CO2
+    original = switchbot.parse_advertisement_data(device, data, model)
+    before = dict(original.data["data"])
+    parsed = _ble.parse_advertisement_data(device, data, model).data["data"]
+    assert original.data["data"] == before
     assert parsed["co2"] == 1000
     assert parsed["power_type_c"] is True
     assert parsed["battery"] == 50
@@ -997,13 +1006,13 @@ async def test_settings_disconnect_respects_active_operation():
 
 
 async def test_notify_failure_drops_incomplete_connection(monkeypatch):
-    from custom_components.switchbot_enhanced._ble.devices import device
+    from switchbot.devices import device
 
     meter = create_device()
     client = AsyncMock()
     monkeypatch.setattr(device, "establish_connection", AsyncMock(return_value=client))
     monkeypatch.setattr(meter, "_resolve_characteristics", lambda services: None)
-    monkeypatch.setattr(meter, "_start_notify", AsyncMock(side_effect=TimeoutError))
+    client.start_notify.side_effect = TimeoutError
     with pytest.raises(TimeoutError):
         await meter._ensure_connected()
     client.disconnect.assert_awaited_once()

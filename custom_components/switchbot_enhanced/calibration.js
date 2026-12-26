@@ -59,15 +59,15 @@
         <header><span id="name"></span><span id="step"></span></header>
         <h2 tabindex="-1" id="title" aria-live="polite"></h2>
         <p id="body"></p>
-        <section hidden><div id="clock" role="timer"></div><progress aria-label="Time elapsed"></progress></section>
+        <section hidden><div id="clock" role="timer"></div><progress ></progress></section>
         <div id="signal" hidden>
           <span id="bars" aria-hidden="true"><i style="height:5px"></i><i style="height:8px"></i><i style="height:11px"></i><i style="height:14px"></i></span>
           <span id="label"></span><small id="strength"></small>
         </div>
         <p id="hint"></p>
         <div id="summary" hidden aria-live="polite">
-          <div class="row">Meter CO₂ <b id="meter"></b></div>
-          <div class="row" id="estimate" hidden>Outdoor estimate <b id="ppm"></b></div>
+          <div class="row"><span id="meterLabel"></span><b id="meter"></b></div>
+          <div class="row" id="estimate" hidden><span id="referenceLabel"></span><b id="ppm"></b></div>
           <p id="refresh"></p><p id="source"></p>
         </div>
         <footer><button id="back"></button><button id="next"></button></footer>
@@ -75,6 +75,10 @@
     const el = s => root.querySelector(s);
     const dialog = active = el("dialog");
     dialog.classList.toggle("dark", !!hass()?.themes?.darkMode);
+    const text = state.strings;
+    el("#meterLabel").textContent = text.meter;
+    el("#referenceLabel").textContent = text.reference;
+    el("progress").setAttribute("aria-label", text.elapsed);
     const back = el("#back"), next = el("#next");
     let timer, deadline, signalTimer, reading = false, busy = false;
     const request = action => hass().callWS({
@@ -95,18 +99,18 @@
       const level = !valid || age > 30 ? "unknown" :
         rssi >= -65 ? "good" : rssi > -75 ? "fair" : "weak";
       line.dataset.level = level;
-      const label = {good:"Good", fair:"Fair", weak:"Weak", unknown:valid ? "Old reading" : "Unavailable"};
-      el("#label").textContent = "Bluetooth · " + label[level];
-      el("#strength").textContent = valid ? (age > 30 ? age+"s ago" : rssi+" dBm") : "";
+      const label = {good:text.good, fair:text.fair, weak:text.weak, unknown:valid ? text.old : text.unavailable};
+      el("#label").textContent = text.signal.replace("{level}",label[level]);
+      el("#strength").textContent = valid ? (age > 30 ? text.age.replace("{seconds}",age) : rssi+" dBm") : "";
       const count = {good:4, fair:3, weak:1, unknown:0}[level];
       root.querySelectorAll("i").forEach((bar,i) => bar.style.opacity = i < count ? 1 : .24);
       const placing = state.phase === "place";
       const low = count < 2;
       el("#hint").textContent = placing ?
-        (low ? "Try a closer spot or open a window." : "No special height or angle needed.") :
-        (low ? "If you move the meter, repeat the outdoor minute." : "");
-      if (state.phase === "waiting" && next.textContent === "Start calibration") {
-        back.textContent = low ? "Move meter" : "Cancel";
+        (low ? text.closer : text.angle) :
+        (low ? text.move : "");
+      if (state.phase === "waiting" && next.textContent === text.start) {
+        back.textContent = low ? text.reposition : text.cancel;
         back.onclick = () => send(low ? "reposition" : "cancel");
       }
     }
@@ -125,7 +129,7 @@
     };
     function page(step, title, body, primary, secondary, signal = false) {
       stopTimers();
-      el("#step").textContent = step ? step + " of 4" : "";
+      el("#step").textContent = step ? text.step.replace("{step}",step) : "";
       el("#title").textContent = title;
       el("#title").classList.toggle("spin", !primary);
       el("#body").textContent = body;
@@ -144,25 +148,27 @@
       }
       el("#title").focus();
     }
-    const cancel = ["Cancel","cancel"], close = ["Close"], retry = ["Try again","status"];
+    const cancel = [text.cancel,"cancel"], close = [text.close], retry = [text.retry,"status"];
     function problem(error) {
       switch (error?.code) {
         case "meter_busy":
-          return page(3,"Meter is busy","Home Assistant is reading settings. Wait a few seconds and try again.",retry,cancel);
+          return page(3,text.busyTitle,text.busyBody,retry,cancel);
         case "out_of_range":
-          return page(3,"Meter out of reach","Check Bluetooth and move closer. Repeat the outdoor minute if you move it.",["Check again","reposition"],cancel);
+          return page(3,text.rangeTitle,text.rangeBody,[text.checkAgain,"reposition"],cancel);
         case "connect_failed":
-          return page(3,"Couldn’t connect","Calibration didn’t start. Close the SwitchBot app and check Bluetooth range.",retry,["Move meter","reposition"],true);
+          return page(3,text.failedTitle,text.failedBody,retry,[text.reposition,"reposition"],true);
         case "not_allowed":
-          return page(0,"Meter unavailable","Check that the meter is in Home Assistant and you can control it.",close);
+          return page(0,text.deniedTitle,text.deniedBody,close);
+        case "too_early":
+          return page(2,text.waitTitle,text.waitBody,[text.checkStatus,"status"],cancel);
         case "invalid_step":
-          return page(0,"Reopen calibration","This window is out of date. Tap Calibrate again to check the current step.",close);
+          return page(0,text.expiredTitle,text.expiredBody,close);
         default:
-          return page(0,"Connection lost","Keep the meter still. Check whether calibration started before trying again.",["Check status","status"],close);
+          return page(0,text.lostTitle,text.lostBody,[text.checkStatus,"status"],close);
       }
     }
     function connecting() {
-      page(3,"Connecting…","Keep the meter still. This can take up to 45 seconds.");
+      page(3,text.connectingTitle,text.connectingBody);
     }
     async function send(action) {
       if (busy || !dialog.open) return;
@@ -186,11 +192,11 @@
     function updateSummary(data) {
       const meter = Number.isFinite(data.meter_ppm) && data.meter_ppm > 0;
       const estimate = Number.isFinite(data.outdoor_ppm) && data.outdoor_ppm > 0;
-      el("#meter").textContent = meter ? data.meter_ppm+" ppm" : "No new reading";
-      el("#refresh").textContent = meter ? "" : "While outside, press the top button once and check the display.";
+      el("#meter").textContent = meter ? data.meter_ppm+" ppm" : text.noChange;
+      el("#refresh").textContent = meter ? "" : text.refresh;
       el("#estimate").hidden = !estimate;
       el("#ppm").textContent = estimate ? "≈ "+data.outdoor_ppm+" ppm" : "";
-      el("#source").textContent = estimate ? "Open-Meteo regional estimate. For comparison only." : "";
+      el("#source").textContent = estimate ? text.comparison : "";
       if (meter) {
         clearInterval(timer);
         timer = null;
@@ -215,34 +221,36 @@
       tick();
     }
     function confirmStart() {
-      page(3,"Ready to calibrate?","Keep the meter still outside for five minutes. Once started, calibration can’t be stopped here.",
-        ["Start calibration","start"],cancel,true);
+      page(3,text.readyTitle,text.readyBody,
+        [text.start,"start"],cancel,true);
     }
     function render(data) {
       state = data;
-      if (data.phase === "place") {
-        page(1,"Take the meter outside","Choose a dry, shaded spot away from exhaust. Keep the vents clear and step back.",
-          ["It’s outside","prepare"],cancel,true);
+      if (data.phase === "in_use") {
+        page(0,text.inUseTitle,text.inUseBody,close);
+      } else if (data.phase === "place") {
+        page(1,text.placeTitle,text.placeBody,
+          [text.outside,"prepare"],cancel,true);
       } else if (data.phase === "waiting") {
         if (data.remaining <= 0) return confirmStart();
-        page(2,"Cooling down","Let the meter settle in fresh air. Already outside for a minute? Tap Skip.",
-          ["Skip","already_outside"],cancel,true);
+        page(2,text.coolTitle,text.coolBody,
+          [text.skip,"already_outside"],cancel,true);
         countdown(60);
       } else if (data.phase === "sending") {
         connecting();
         timer = setInterval(() => send("status"), 1500);
       } else if (data.phase === "running" || data.phase === "uncertain") {
         const ok = data.phase === "running";
-        page(4,ok ? "Calibrating CO₂" : "Start not confirmed",
-          ok ? "Keep the meter still outside. You can close this window and return to the timer." :
-               "Calibration may be running. Keep the meter still outside until the timer ends. Don’t restart.",close);
+        page(4,ok ? text.runningTitle : text.uncertainTitle,
+          ok ? text.runningBody :
+               text.uncertainBody,close);
         if (data.remaining > 0) countdown(300);
         else timer = setInterval(() => send("status"), 1000);
       } else if (data.phase === "finished" || data.phase === "unconfirmed") {
         const ok = data.phase === "finished";
-        page(4,ok ? "CO₂ calibration summary" : "CO₂ start unconfirmed",
-          ok ? "Five minutes passed. The meter confirmed the start, but it can’t confirm the result." :
-               "The meter didn’t confirm the start. Check its screen before trying again.",["Done","done"]);
+        page(4,ok ? text.summaryTitle : text.unconfirmedTitle,
+          ok ? text.summaryBody :
+               text.unconfirmedBody,[text.done,"done"]);
         el("#summary").hidden = false;
         // Only refresh Home Assistant's cache. Never issue another Bluetooth command.
         let checks = 0;
@@ -262,7 +270,7 @@
     const connection = hass()?.connection;
     if (!connection) return setTimeout(connect, 1000);
     try {
-      await connection.subscribeMessage(show, {type:"switchbot_enhanced/subscribe"});
+      await connection.subscribeMessage(show, {type:"switchbot_enhanced/subscribe", language:hass().language || "en"});
     } catch (error) {
       if (attempt < 4) setTimeout(() => connect(attempt + 1), 2000 * (attempt + 1));
       else console.warn("SwitchBot calibration wizard unavailable", error?.code);

@@ -74,7 +74,7 @@ class SwitchbotDataUpdateCoordinator(ActiveBluetoothDataUpdateCoordinator[None])
         # and we actually have a way to connect to the device
         return (
             self.hass.state is CoreState.running
-            and not self.settings.calibration_active
+            and not self.device.calibration_active
             and self.connectable
             and self.device.poll_needed(seconds_since_last_poll)
             and bool(
@@ -124,6 +124,8 @@ class SwitchbotDataUpdateCoordinator(ActiveBluetoothDataUpdateCoordinator[None])
         )
         if not self.device.advertisement_changed(adv) and not self._was_unavailable:
             return
+        if self._was_unavailable:
+            self.settings.on_reconnect()
         self._was_unavailable = False
         _LOGGER.info("Device %s is online", self.device_name)
         self.device.update_from_advertisement(adv)

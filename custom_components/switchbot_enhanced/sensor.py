@@ -21,11 +21,9 @@ from homeassistant.const import (
     UnitOfTemperature,
 )
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import DOMAIN
 from .coordinator import SwitchbotConfigEntry, SwitchbotDataUpdateCoordinator
 from .entity import SwitchbotConnectionPolledEntity, SwitchbotEntity
 
@@ -43,6 +41,7 @@ SENSOR_TYPES: dict[str, SwitchBotSensorEntityDescription] = {
     "rssi": SwitchBotSensorEntityDescription(
         key="rssi",
         translation_key="bluetooth_signal",
+        entity_registry_enabled_default=False,
         native_unit_of_measurement=SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
         device_class=SensorDeviceClass.SIGNAL_STRENGTH,
         state_class=SensorStateClass.MEASUREMENT,
@@ -90,16 +89,7 @@ async def async_setup_entry(
     ]
     if isinstance(coordinator.device, switchbot.SwitchbotMeterPro):
         sensor_entities.append(SwitchBotMeterProFirmwareSensor(coordinator))
-    signal = SwitchbotRSSISensor(coordinator, "rssi")
-    # Restore the former integration default only. Respect user and entry preferences.
-    if not entry.pref_disable_new_entities:
-        registry = er.async_get(hass)
-        entity_id = registry.async_get_entity_id("sensor", DOMAIN, signal.unique_id)
-        if entity_id and (existing := registry.async_get(entity_id)):
-            if (existing.config_entry_id == entry.entry_id
-                    and existing.disabled_by == er.RegistryEntryDisabler.INTEGRATION):
-                registry.async_update_entity(entity_id, disabled_by=None)
-    sensor_entities.append(signal)
+    sensor_entities.append(SwitchbotRSSISensor(coordinator, "rssi"))
     async_add_entities(sensor_entities)
 
 

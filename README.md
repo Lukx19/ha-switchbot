@@ -1,56 +1,29 @@
 # SwitchBot Meter Pro (Enhanced) for Home Assistant
 
-## CO₂ calibration in 2.2.0
+> [!TIP]
+> **What this fork adds for the SwitchBot Meter Pro CO₂**
+>
+> - **Guided calibration.** Check Bluetooth range, follow the outdoor steps and watch the timer. If you already waited outside, skip the first minute. The summary shows an optional Open-Meteo estimate for comparison.
+> - **History after a Bluetooth gap.** When the meter reconnects, Home Assistant downloads stored CO₂, temperature and humidity. View [individual readings and hourly statistics](#stored-readings-after-a-bluetooth-gap).
+> - **Fewer Bluetooth requests.** Settings share a connection, and background downloads pause while you prepare to calibrate.
+>
+> We maintain these additions here while [upstream PR #6](https://github.com/mathismueller/ha-switchbot/pull/6) is under review. If upstream declines the changes, we’ll continue maintaining this fork.
+>
+> **Try the latest changes** with the [main branch ZIP](https://github.com/Lukx19/ha-switchbot/archive/refs/heads/main.zip) and [manual installation steps](#manual-installation). Tagged releases can lag behind main. If you already use SwitchBot Enhanced, back up and replace its folder. Both versions use the same integration ID.
 
-Refresh Home Assistant after updating. Open **Calibrate CO₂ sensor** to see a simpler wizard with a compact Bluetooth indicator, a separate connection screen and a final summary. You can still skip the outdoor minute if you already waited. Only **Start calibration** sends a command.
-
-After five minutes, the summary shows whether the meter confirmed the start. The meter does not report a final result. If the CO₂ value has not changed since the timer ended, the summary says **No new reading**. This can happen even when a new measurement matches the previous one. Check the meter outdoors. The open summary checks Home Assistant for a changed value every five seconds for up to five minutes.
-
-The optional regional estimate appears only in the summary. It is never used to adjust the sensor.
-
-## Bluetooth range in 2.1.3
-
-Before calibration, the wizard checks Home Assistant’s latest connectable Bluetooth advertisement every three seconds. A less negative signal is stronger. Green means good (−65 dBm or stronger), amber means fair (−66 through −74 dBm), and red means weak (−75 dBm or weaker). Gray means unavailable or more than 30 seconds old. See **Diagnostics → Bluetooth signal** on the device for the last measured strength in dBm. These are practical hints. Receiving a broadcast does not guarantee a two-way connection.
-
-If the signal is weak, try a closer outdoor spot or open a window. Repeat the outdoor minute after moving the meter. Allow up to 45 seconds for connection and acknowledgement. The wizard never resends a calibration command if the reply is lost.
-
-## Optional outdoor estimate in 2.1.2
-
-Enable air quality in [Outdoor Environment](https://github.com/nuggetz/ha-outdoor-environment) to show a regional CO₂ estimate in the wizard. The wizard reads an existing Home Assistant sensor, even if renamed. It hides the estimate if the sensor is missing, unavailable, unreadable or ambiguous. Calibration works without this integration.
-
-[Open-Meteo](https://open-meteo.com/en/docs/air-quality-api) models CO₂ about 10 metres above ground on an approximately 11 km grid. Local conditions can differ. The estimate is for comparison only and is never sent to the meter.
-
-## Bluetooth settings in 2.1.1
-
-Scheduled settings reads wait for a recent Bluetooth broadcast. The integration allows up to 20 seconds per read and 40 seconds per batch, then releases the connection when idle. Temperature, humidity and CO₂ continue to come from broadcasts. The meter controls how often it measures CO₂.
-
-## Guided CO₂ calibration in 2.1.0
-
-Refresh the Home Assistant page after updating. Open your Meter Pro CO₂ device and press **Calibrate CO2 sensor**. The first press only opens the wizard. Automations that previously pressed this button will no longer start a calibration.
-
-1. Place the meter outdoors in fresh air within Bluetooth range of the Home Assistant adapter or proxy. Use a stable, dry spot in the shade, keep the vents clear and step away from the sensor. Avoid exhaust and air outlets. SwitchBot specifies no exact height, angle or direction.
-2. Select **It’s outside** to start a one-minute countdown while the meter cools down and settles in fresh air. If it has already been outside at this spot for at least a minute, select **Skip** to go straight to confirmation. Calibration has not started yet.
-3. Select **Start calibration** to send the Bluetooth command once. Keep the meter still for five minutes. Closing the window does not stop the meter. Press the same button to reopen the countdown.
-4. Check a fresh reading outdoors. The timer estimates when calibration should finish. The device does not report a final success flag. If the start response was lost, wait for the full timer before considering a retry.
-
-The wizard uses a local Home Assistant frontend module and authenticated WebSocket messages. No additional dashboard card is required. The button exposes `calibration_phase` and `calibration_until` (Unix seconds). Home Assistant notifications mark the start and end of the waiting period.
-
-See [SwitchBot’s calibration procedure](https://support.switch-bot.com/hc/en-us/articles/46064879612567-How-to-Manually-Calibrate-the-CO2-Level-of-SwitchBot-Meter-Pro-CO2-Monitor) and [outdoor reading checks](https://support.switch-bot.com/hc/en-us/articles/28322226696983-What-to-Do-If-SwitchBot-Meter-Pro-CO2-Monitor-Reads-Differently-from-Other-CO2-Sensors).
-
-## Compatibility fork
-
-Settings are read in one batch per meter after startup and every 15 minutes. A batch has a 40-second budget and retries after two minutes if the radio is busy. Measurements still arrive via Bluetooth advertisements. This does not change sampling intervals on the device.
-
-Built from mathismueller/ha-switchbot at `3853284d03efa33f7ec422aa731a5ab231fdf1db`.
-The private `_ble` package comes from [mathismueller/pySwitchbot](https://github.com/mathismueller/pySwitchbot/tree/87e9d5157a4c7b097cbf465aae81ed8fe490dc55) at that linked revision.
-Its blind tilt import is relative so it stays inside the package.
-The MIT license is included in `_ble/LICENSE`. The same revision supplies the protocol tests.
-
-Enhanced imports this private library. Home Assistant keeps its own PySwitchbot dependency.
-Run `uv run python -m pytest -q` with Python 3.14 to check both import orders, entity behavior and mocked Bluetooth commands.
-This does not validate radio connectivity or calibration accuracy.
+[![Marketplace](https://img.shields.io/badge/Marketplace-Custom-orange.svg)](https://contributors.home-assistant.io/marketplace/)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.11.0%2B-blue.svg)](https://www.home-assistant.io/)
+[![License](https://img.shields.io/badge/License-Apache%202.0-green.svg)](LICENSE)
 
 <!-- ha-marketplace:exclude-start -->
+
+> [!NOTE]
+> Runs side-by-side with the built-in `switchbot` integration under its own
+> domain `switchbot_enhanced`. No replacement confirmation, and eligible for
+> the default Marketplace catalog. You can keep core for other devices and
+> use this for Meter Pro / Meter Pro CO2 — or move everything over.
+
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Lukx19&repository=ha-switchbot&category=integration)
 
 [![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=switchbot_enhanced)
 
@@ -106,7 +79,7 @@ Runs side-by-side with the core Home Assistant `switchbot` integration under its
 * **Refresh Temperature & Humidity (`button.refresh_measurements`)**: Immediately trigger an environmental sensor (temperature and humidity) measurement refresh on the hardware (simulates top button press; does not perform CO2 sampling).
 * **Force CO2 Measurement (`button.force_co2_measurement`)**: Trigger an immediate, fresh NDIR CO2 sensor measurement regardless of the sleep interval, polling the result and updating Home Assistant sensor state.
 * **Silence Alarm (`button.silence_alarm`)**: Mute the active alarm buzzer sound and stop screen flashing.
-* **Calibrate CO2 Sensor (`button.calibrate_co2`)**: Open the guided outdoor calibration wizard.
+* **Calibrate CO2 Sensor (`button.calibrate_co2`)**: Open the guided outdoor CO₂ calibration wizard. Only the final confirmation starts calibration.
 
 ### 5. Diagnostic Sensors (`sensor` & `binary_sensor`)
 * **Firmware Version (`sensor.firmware`)**: Diagnostic sensor displaying the device firmware version (e.g. `1.5`), polled and cached from device basic info.
@@ -132,16 +105,59 @@ Runs side-by-side with the core Home Assistant `switchbot` integration under its
 
 ---
 
+## Guided CO₂ calibration
+
+Refresh Home Assistant after upgrading. On the Meter Pro CO₂ device page, press **Calibrate CO₂ sensor**. This opens a local dialog. Automations that press the button no longer start a calibration.
+
+1. Place the meter outdoors in a dry, shaded spot within Bluetooth range. Leave the vents clear and stay away from exhaust. Leave **Outdoor Sensor Display** unchanged. It selects a display source.
+2. Tap **It’s outside** and wait one minute. Use **Skip** only if it has already spent a minute at this spot.
+3. Tap **Start calibration** once. Leave the meter still for five minutes. Tap the device button in Home Assistant again to reopen the timer. If the start is uncertain, wait for the full timer before retrying.
+4. Check the reading outside. The meter can acknowledge the start but does not report a final result. The summary waits for a changed CO₂ value so that an earlier sample is not presented as new. An unchanged measurement can also show **No change yet**.
+
+The summary automatically shows an outdoor estimate when **Outdoor Environment** or **Open-Meteo Air Quality** provides one readable CO₂ sensor in ppm. If you have several locations, select **Outdoor CO₂ sensor** in the integration options. Without a usable sensor the row stays hidden. The estimate is for comparison only. Enhanced sends no location or weather request and never uses the estimate to adjust the meter. See [SwitchBot’s instructions](https://support.switch-bot.com/hc/en-us/articles/26500991854487-How-to-Manually-Calibrate-the-CO2-Level-of-SwitchBot-Meter-Pro-CO2-Monitor).
+
+### Stored readings after a Bluetooth gap
+
+The Meter Pro CO₂ keeps recording while out of range. Enhanced checks for stored temperature, humidity and CO₂ during scheduled settings reads and after reconnection. Keep the meter in range while it catches up. The first batch reads up to 32 samples. Catch-up batches read up to 128 samples every two minutes while the link is available. Background reads pause during calibration preparation. The newest sample may wait for its pair. The meter estimates timestamps and may repeat a CO₂ value across samples. When memory fills, Enhanced uses overlapping measurements to align downloads. Identical samples can leave the timing uncertain by one recording interval.
+
+- For individual readings, run **SwitchBot Enhanced → Get Meter Pro CO₂ history** (`switchbot_enhanced.get_meter_history`) in **Developer tools → Actions** as an administrator. Select the device and read the response. The local cache returns up to seven days or 5,040 samples, whichever is smaller, with Unix timestamps in seconds. Removing the integration entry deletes its cache. Recorder keeps previously imported hourly statistics. Adding the device again creates a new statistics series.
+- With Recorder enabled, use a statistics graph card with `switchbot_enhanced:meter_<lowercase_entry_id>_co2`, `_temperature` or `_humidity`. Search for the device name and “stored” in Developer tools → Statistics. The hourly minimum, mean and maximum use available samples once a later hour arrives. Live entity graphs retain their gaps and old samples do not trigger live automations.
+
+
+## Bluetooth and settings
+
+The wizard shows the signal received by a connectable scanner. The colors are approximate. A recent broadcast does not guarantee a two-way connection. Enable **Bluetooth signal** under Diagnostics to graph the signal separately.
+
+Settings share one Bluetooth session per meter after startup and then every 15 minutes. A failed connection retries after two minutes. If the scanner has no recent broadcast, Home Assistant checks its cache every 15 seconds. This does not change the meter’s sampling interval.
+
 ## Installation
 
-This fork targets Home Assistant 2026.12.3. Installing the upstream Marketplace release would overwrite the fix.
+Requires Home Assistant 2026.11.0 or newer (see `hacs.json`).
 
-1. Back up any previous `custom_components/switchbot_enhanced` folder outside the Home Assistant configuration directory.
-2. Extract the release ZIP into the Home Assistant configuration directory. Check for `custom_components/switchbot_enhanced/manifest.json`.
-3. Restart Home Assistant and add **SwitchBot Meter Pro (Enhanced)** in Devices & services.
-4. Keep existing core entities until you verify readings and automations. Adding the same meter twice may create duplicate sensors. Test an on-demand measurement before attempting any calibration.
+<!-- ha-marketplace:exclude-start -->
 
-For rollback, remove only the Enhanced entry and its directory, restore any previous copy and restart Home Assistant. The built-in SwitchBot integration stays installed.
+### Via Marketplace (Recommended)
+
+1. Open Home Assistant → **Settings** → **Marketplace**.
+2. Click the menu → **Custom repositories**.
+3. Add this repository URL (`https://github.com/Lukx19/ha-switchbot`), category: **Integration**.
+4. Click **Install**, then restart Home Assistant when prompted.
+   First installs with a config flow load right away; updates/removals need a restart.
+
+### Manual Installation
+1. Copy the `custom_components/switchbot_enhanced/` folder into your Home Assistant configuration directory (`<config_dir>/custom_components/switchbot_enhanced/`).
+2. Restart Home Assistant.
+
+<!-- ha-marketplace:exclude-end -->
+
+> [!NOTE]
+> Domain is `switchbot_enhanced`, so it installs alongside core `switchbot`
+> with no replacement prompt and no re-pairing of core devices needed.
+> Bluetooth discovery will show Meter Pro devices in both integrations —
+> add them under **SwitchBot Bluetooth (Enhanced)** and ignore (or disable)
+> the duplicate core discovery if you only want them here.
+
+---
 
 ## External / Outdoor Sensor Emulation via ESPHome
 

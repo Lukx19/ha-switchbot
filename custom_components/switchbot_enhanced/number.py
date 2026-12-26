@@ -4,7 +4,7 @@ import logging
 from typing import override
 
 from . import _ble as switchbot
-from ._ble.devices.meter_pro import MAX_TIME_OFFSET
+from ._ble.meter_pro import MAX_TIME_OFFSET
 
 from homeassistant.components.number import (
     NumberDeviceClass,

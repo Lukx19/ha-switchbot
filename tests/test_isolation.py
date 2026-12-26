@@ -21,6 +21,10 @@ assert callable(_ble.SwitchbotMeterProCO2.calibrate_co2_sensor)
 assert core.switchbot is switchbot
 """
     subprocess.run(
-        [sys.executable, "-c", (core + enhanced if core_first else enhanced + core) + check],
+        [
+            sys.executable,
+            "-c",
+            (core + enhanced if core_first else enhanced + core) + check,
+        ],
         check=True,
     )
