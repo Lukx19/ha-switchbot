@@ -1,5 +1,13 @@
 # SwitchBot Meter Pro (Enhanced) for Home Assistant
 
+## CO₂ calibration in 2.2.0
+
+Refresh Home Assistant after updating. Open **Calibrate CO₂ sensor** to see a simpler wizard with a compact Bluetooth indicator, a separate connection screen and a final summary. You can still skip the outdoor minute if you already waited. Only **Start calibration** sends a command.
+
+After five minutes, the summary shows whether the meter confirmed the start. The meter does not report a final result. If the CO₂ value has not changed since the timer ended, the summary says **No new reading**. This can happen even when a new measurement matches the previous one. Check the meter outdoors. The open summary checks Home Assistant for a changed value every five seconds for up to five minutes.
+
+The optional regional estimate appears only in the summary. It is never used to adjust the sensor.
+
 ## Bluetooth range in 2.1.3
 
 Before calibration, the wizard checks Home Assistant’s latest connectable Bluetooth advertisement every three seconds. A less negative signal is stronger. Green means good (−65 dBm or stronger), amber means fair (−66 through −74 dBm), and red means weak (−75 dBm or weaker). Gray means unavailable or more than 30 seconds old. See **Diagnostics → Bluetooth signal** on the device for the last measured strength in dBm. These are practical hints. Receiving a broadcast does not guarantee a two-way connection.
@@ -31,7 +39,7 @@ See [SwitchBot’s calibration procedure](https://support.switch-bot.com/hc/en-u
 
 ## Compatibility fork
 
-Settings are read in one batch per meter after startup and every 15 minutes. A batch has a 22-second budget and retries after two minutes if the radio is busy. Measurements still arrive via Bluetooth advertisements. This does not change sampling intervals on the device.
+Settings are read in one batch per meter after startup and every 15 minutes. A batch has a 40-second budget and retries after two minutes if the radio is busy. Measurements still arrive via Bluetooth advertisements. This does not change sampling intervals on the device.
 
 Built from mathismueller/ha-switchbot at `3853284d03efa33f7ec422aa731a5ab231fdf1db`.
 The private `_ble` package comes from [mathismueller/pySwitchbot](https://github.com/mathismueller/pySwitchbot/tree/87e9d5157a4c7b097cbf465aae81ed8fe490dc55) at that linked revision.

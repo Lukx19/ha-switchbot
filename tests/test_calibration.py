@@ -216,3 +216,32 @@ async def test_already_outside_requires_separate_start(wizard):
         await w.step("user", w.session, "already_outside")
     assert w.phase == "running"
     send.assert_awaited_once()
+
+
+def test_summary_permissions_and_freshness(wizard, monkeypatch):
+    hass = wizard.button.hass
+    conn = MagicMock()
+    conn.user.permissions.check_entity.return_value = True
+    registry = MagicMock()
+    monkeypatch.setattr(cal.er, "async_get", lambda h: registry)
+    registry.async_get_entity_id.return_value = "sensor.renamed"
+    outdoor = MagicMock(return_value="sensor.outside")
+    monkeypatch.setattr(cal, "outdoor_sensor", outdoor)
+    state = MagicMock(state="548", attributes={"unit_of_measurement": "ppm"})
+    estimate = MagicMock(state="556.2", attributes={"unit_of_measurement": "ppm"})
+    hass.states.get.side_effect = {"sensor.renamed": state, "sensor.outside": estimate}.get
+    for phase in ("place", "waiting", "sending", "running", "uncertain"):
+        assert wizard.summary({"phase": phase}, conn) == {"phase": phase}
+    outdoor.assert_not_called()
+    wizard.finished_at = 100
+    state.last_changed.timestamp.return_value = 95
+    result = wizard.summary({"phase": "finished"}, conn)
+    assert result["meter_ppm"] is None and result["outdoor_ppm"] == 556
+    state.last_changed.timestamp.return_value = 102
+    estimate.state = "unavailable"
+    result = wizard.summary({"phase": "unconfirmed"}, conn)
+    assert result["meter_ppm"] == 548 and result["outdoor_ppm"] is None
+    conn.user.permissions.check_entity.return_value = False
+    estimate.state = "556"
+    result = wizard.summary({"phase": "finished"}, conn)
+    assert result["meter_ppm"] is None and result["outdoor_ppm"] is None

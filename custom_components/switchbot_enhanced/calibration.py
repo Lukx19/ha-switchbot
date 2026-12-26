@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import math
 import time
 from pathlib import Path
 from uuid import uuid4
@@ -18,8 +19,10 @@ from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later
 
+from .const import DOMAIN
+
 _LOGGER = logging.getLogger(__name__)
-URL = "/switchbot_enhanced/calibration-2.1.4.js"
+URL = "/switchbot_enhanced/calibration-2.2.0.js"
 BUTTONS = "switchbot_enhanced.calibration_buttons"
 CLIENTS = "switchbot_enhanced.calibration_clients"
 CONNECT_TIMEOUT = 45
@@ -65,6 +68,30 @@ def outdoor_sensor(hass, connection):
     return ids[0] if len(ids) == 1 else None
 
 
+class ConnectionProblem(ValueError):
+    """A recoverable error before any calibration write."""
+
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+
+
+def readable_ppm(hass, connection, entity_id, after=None):
+    if not entity_id or not connection.user.permissions.check_entity(entity_id, POLICY_READ):
+        return None
+    state = hass.states.get(entity_id)
+    if not state or state.attributes.get("unit_of_measurement") != "ppm":
+        return None
+    # A repeated advertisement can contain a measurement from before calibration.
+    if after is not None and state.last_changed.timestamp() <= after:
+        return None
+    try:
+        value = float(state.state)
+    except (ValueError, TypeError):
+        return None
+    return round(value) if math.isfinite(value) and value > 0 else None
+
+
 def allowed(connection, entity_id):
     return all(
         connection.user.permissions.check_entity(entity_id, policy)
@@ -78,7 +105,7 @@ def allowed(connection, entity_id):
         vol.Required("entity_id"): str,
         vol.Required("session"): str,
         vol.Required("action"): vol.In(
-            ["prepare", "already_outside", "start", "status", "cancel", "done", "signal"]
+            ["prepare", "reposition", "already_outside", "start", "status", "cancel", "done", "signal"]
         ),
     }
 )
@@ -95,10 +122,12 @@ async def advance(hass, connection, msg):
         return
     try:
         result = await wizard.step(connection.user.id, msg["session"], msg["action"])
+    except ConnectionProblem as err:
+        connection.send_error(msg["id"], err.code, str(err))
     except ValueError as err:
         connection.send_error(msg["id"], "invalid_step", str(err))
     else:
-        connection.send_result(msg["id"], result)
+        connection.send_result(msg["id"], wizard.summary(result, connection))
 
 
 def signal_info(button):
@@ -116,6 +145,7 @@ class Calibration:
         self.button = button
         self.phase = "idle"
         self.until = 0
+        self.finished_at = None
         self.session = ""
         self.owner = None
         self.cancel_timer = None
@@ -167,13 +197,26 @@ class Calibration:
             self.session = uuid4().hex
             self.owner = user_id
         for conn, key in clients:
-            payload = self.snapshot()
-            try:
-                if sensor := outdoor_sensor(hass, conn):
-                    payload["outdoor_sensor"] = sensor
-            except Exception:
-                _LOGGER.debug("Optional outdoor CO₂ lookup failed", exc_info=True)
-            conn.send_event(key, payload)
+            conn.send_event(key, self.summary(self.snapshot(), conn))
+
+    def summary(self, payload, connection):
+        """Read optional comparisons only after the timer, for this viewer."""
+        if payload["phase"] not in ("finished", "unconfirmed"):
+            return payload
+        hass = self.button.hass
+        try:
+            sensor = er.async_get(hass).async_get_entity_id(
+                "sensor", DOMAIN, f"{self.button.coordinator.base_unique_id}-co2"
+            )
+            if self.finished_at is not None:
+                payload["meter_ppm"] = readable_ppm(hass, connection, sensor, self.finished_at)
+        except Exception:
+            _LOGGER.debug("Meter reading unavailable", exc_info=True)
+        try:
+            payload["outdoor_ppm"] = readable_ppm(hass, connection, outdoor_sensor(hass, connection))
+        except Exception:
+            _LOGGER.debug("Outdoor estimate unavailable", exc_info=True)
+        return payload
 
     async def step(self, user_id, session, action):
         if not self.session or session != self.session:
@@ -186,11 +229,13 @@ class Calibration:
             )
         if self.owner != user_id and self.phase not in ("finished", "unconfirmed"):
             raise ValueError("Open the wizard again to continue.")
-        if action == "prepare" and self.phase == "place":
+        if action == "reposition" and self.phase == "waiting":
+            self.phase, self.until = "place", 0
+        elif action == "prepare" and self.phase == "place":
             self.phase, self.until = "waiting", time.time() + WAIT
-        elif action == "already_outside" and self.phase == "waiting" and time.time() < self.until:
+        elif action == "already_outside" and self.phase == "waiting" and time.time() <= self.until + 2:
             # Acknowledge preparation only. Starting still requires a separate action.
-            self.phase, self.until = "waiting", time.time()
+            self.until = min(self.until, time.time())
         elif action == "cancel" or (
             action == "done" and self.phase in ("finished", "unconfirmed")
         ):
@@ -215,12 +260,12 @@ class Calibration:
             button.hass, button.coordinator.ble_device.address, connectable=True
         )
         if device is None:
-            raise ValueError(
-                "No Bluetooth connection. Check the adapter range. If you move the meter, cancel and repeat the outdoor minute."
+            raise ConnectionProblem(
+                "out_of_range", "No Bluetooth connection. Check the adapter range. If you move the meter, cancel and repeat the outdoor minute."
             )
         if settings.lock.locked():
-            raise ValueError(
-                "The meter is reading settings. Wait a few seconds and try again."
+            raise ConnectionProblem(
+                "meter_busy", "The meter is reading settings. Wait a few seconds and try again."
             )
         # Set the guard before the first await. Never retry a lost acknowledgement.
         prepared_at = self.until
@@ -242,8 +287,8 @@ class Calibration:
                 if isinstance(err, asyncio.CancelledError):
                     raise
                 _LOGGER.debug("Calibration connection failed before write", exc_info=True)
-                raise ValueError(
-                    "Could not connect. No command sent. Close the SwitchBot app. "
+                raise ConnectionProblem(
+                    "connect_failed", "Could not connect. No command sent. Close the SwitchBot app. "
                     "If you move the meter closer outdoors, cancel and repeat the outdoor minute."
                 ) from err
             self.phase = "uncertain"
@@ -279,6 +324,7 @@ class Calibration:
         self.cancel_timer = None
         self.button.coordinator.device.calibration_active = False
         self.button.coordinator.settings.calibration_active = False
+        self.finished_at = time.time()
         self.phase = "finished" if self.phase == "running" else "unconfirmed"
         self.until = 0
         self.button.async_write_ha_state()

@@ -21,6 +21,7 @@ def test_dialog(width, height):
             const meter = {entity_id:"button.meter",session:"test",name:"Living room"};
             document.querySelector("home-assistant").hass = {
               connection: {subscribeMessage(f) {
+                window.eventHandler = f;
                 window.openWizard = (phase, remaining, outdoor_sensor) => f({...meter,phase,remaining,outdoor_sensor});
               }},
               callWS: async ({action}) => {
@@ -36,7 +37,7 @@ def test_dialog(width, height):
         page.add_script_tag(path=str(MODULE))
         page.evaluate("openWizard('place', 0)")
         line = page.locator("#signal")
-        assert "Weak signal" in line.inner_text()
+        assert "Bluetooth · Weak" in line.inner_text()
         colors = set()
         for rssi, age, level in [(-75, 2, "weak"), (-74, 3, "fair"), (-66, 4, "fair"),
                                   (-65, 30, "good"), (-60, 31, "unknown"),
@@ -44,9 +45,9 @@ def test_dialog(width, height):
             page.evaluate("v => window.signal = v", {"rssi": rssi, "age": age})
             page.clock.fast_forward(3100)
             assert line.get_attribute("data-level") == level
-            colors.add(line.evaluate("el => getComputedStyle(el).backgroundColor"))
+            colors.add(line.evaluate("el => getComputedStyle(el).color"))
         assert len(colors) == 4
-        assert "Good signal" in line.inner_text()
+        assert "Bluetooth · Good" in line.inner_text()
         next_button = page.locator("#next")
         assert next_button.bounding_box()["y"] + next_button.bounding_box()["height"] <= height
         next_button.click()
@@ -60,21 +61,26 @@ def test_dialog(width, height):
         page.evaluate("openWizard('running', 217)")
         assert page.locator("#clock").inner_text() == "3:37"
         page.clock.fast_forward(218000)
-        assert page.locator("h2").inner_text() == "Five minutes elapsed"
+        assert page.locator("h2").inner_text() == "CO₂ calibration summary"
         next_button.click()
         assert page.evaluate("calls") == ["prepare", "start", "status", "done"]
         page.evaluate("""() => {
-            const ha = document.querySelector("home-assistant").hass;
-            ha.states = {"sensor.outside": {state:"424.7",attributes:{unit_of_measurement:"ppm"}}};
+            window.preview = (phase, remaining, data={}) => window.eventHandler({
+                entity_id:"button.meter",session:"test",name:"Living room",phase,remaining,
+                outdoor_ppm:425, meter_ppm:439,...data
+            });
         }""")
-        page.evaluate("openWizard('place', 0, 'sensor.outside')")
-        assert "425 ppm" in page.locator("#estimate").inner_text()
-        next_button.click()
-        assert "425 ppm" in page.locator("#estimate").inner_text()
-        page.evaluate("""document.querySelector("home-assistant").hass.states["sensor.outside"].state="unavailable" """)
-        page.clock.fast_forward(61000)
+        for phase in ["place", "waiting", "sending", "running", "uncertain"]:
+            page.evaluate("p => preview(p,42)", phase)
+            assert page.locator("#estimate").is_hidden()
+            assert "425 ppm" not in page.locator("dialog").inner_text()
+        for phase in ["finished", "unconfirmed"]:
+            page.evaluate("p => preview(p,0)", phase)
+            assert "425 ppm" in page.locator("#estimate").inner_text()
+            assert "439 ppm" in page.locator("#meter").inner_text()
+        page.evaluate("preview('finished',0,{outdoor_ppm:null,meter_ppm:null})")
         assert page.locator("#estimate").is_hidden()
-        assert next_button.inner_text() == "Start calibration"
+        assert "No new reading" in page.locator("#meter").inner_text()
         page.evaluate("openWizard('waiting', 42)")
         assert "Cooling down" in page.locator("h2").inner_text()
         assert next_button.inner_text() == "Skip"
