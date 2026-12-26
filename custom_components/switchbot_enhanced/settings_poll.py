@@ -3,6 +3,7 @@
 import asyncio
 from datetime import datetime
 import logging
+from time import monotonic
 
 from bleak.exc import BleakError
 from homeassistant.components import bluetooth
@@ -15,8 +16,10 @@ from ._ble import SwitchbotOperationError
 _LOGGER = logging.getLogger(__name__)
 REFRESH_SECONDS = 900
 RETRY_SECONDS = 120
-BATCH_TIMEOUT = 22
-READ_TIMEOUT = 8
+BATCH_TIMEOUT = 40
+READ_TIMEOUT = 20
+MAX_AD_AGE = 60
+CHECK_SECONDS = 15
 
 
 class SettingsPoller:
@@ -57,6 +60,18 @@ class SettingsPoller:
     async def _refresh(self) -> None:
         delay = RETRY_SECONDS
         try:
+            if not self.readers:
+                delay = REFRESH_SECONDS
+                return
+            coord = self.coordinator
+            info = bluetooth.async_last_service_info(
+                coord.hass, coord.ble_device.address, connectable=True
+            )
+            if info is None or monotonic() - info.time > MAX_AD_AGE:
+                # A cached BLEDevice can outlive the radio link. Only check
+                # HA's cache until the adapter hears the meter again.
+                delay = CHECK_SECONDS
+                return
             if await self.read():
                 delay = REFRESH_SECONDS
         finally:
@@ -77,18 +92,21 @@ class SettingsPoller:
         cache = {}
         try:
             async with self.lock, asyncio.timeout(BATCH_TIMEOUT):
-                for entity in ([only] if only is not None else list(self.readers)):
-                    if self._closed or entity not in self.readers:
-                        continue
-                    try:
-                        async with asyncio.timeout(READ_TIMEOUT):
-                            await entity.async_read_settings(cache)
-                    except SwitchbotOperationError:
-                        # Some firmware versions lack individual settings.
-                        _LOGGER.debug("Unsupported setting %s", entity.entity_id, exc_info=True)
-                        continue
-                    if only is None and entity in self.readers:
-                        entity.async_write_ha_state()
+                try:
+                    for entity in ([only] if only is not None else list(self.readers)):
+                        if self._closed or entity not in self.readers:
+                            continue
+                        try:
+                            async with asyncio.timeout(READ_TIMEOUT):
+                                await entity.async_read_settings(cache)
+                        except SwitchbotOperationError:
+                            # Some firmware versions lack individual settings.
+                            _LOGGER.debug("Unsupported setting %s", entity.entity_id, exc_info=True)
+                            continue
+                        if only is None and entity in self.readers:
+                            entity.async_write_ha_state()
+                finally:
+                    await coord.device.disconnect_if_idle()
         except (TimeoutError, BleakError, OSError):
             _LOGGER.debug("Meter settings refresh interrupted", exc_info=True)
             return False

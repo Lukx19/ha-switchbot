@@ -69,3 +69,24 @@ def test_firmware_dataclass(mock_meter_pro_coordinator):
     entity._async_update_attrs()
     assert entity.device_info.sw_version == "1.8"
     assert entity.device_info.connections == before.connections
+
+
+async def test_refresh_waits_for_recent_broadcast(meter, monkeypatch):
+    info = MagicMock(time=poll.monotonic() - 300)
+    monkeypatch.setattr(poll.bluetooth, "async_last_service_info", lambda *a, **k: info)
+    schedule = MagicMock()
+    monkeypatch.setattr(poll, "async_call_later", schedule)
+    await meter._refresh()
+    meter.coordinator.device.get_button_function.assert_not_awaited()
+    assert schedule.call_args.args[1] == poll.CHECK_SECONDS
+    info.time = poll.monotonic()
+    await meter._refresh()
+    meter.coordinator.device.get_button_function.assert_awaited_once()
+    meter.coordinator.device.disconnect_if_idle.assert_awaited_once()
+    assert schedule.call_args.args[1] == poll.REFRESH_SECONDS
+
+
+async def test_timeout_releases_link(meter):
+    meter.coordinator.device.get_button_function.side_effect = TimeoutError
+    assert not await meter.read()
+    meter.coordinator.device.disconnect_if_idle.assert_awaited_once()

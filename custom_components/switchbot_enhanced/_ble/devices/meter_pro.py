@@ -207,6 +207,13 @@ def parse_history_chunk(
 class SwitchbotMeterPro(SwitchbotDevice):
     """API to control Switchbot Meter Pro (and Meter Pro CO2, which shares the same base protocol)."""
 
+    async def disconnect_if_idle(self) -> None:
+        """Release the meter after a settings batch without interrupting a command."""
+        if self._operation_lock.locked() or self._client is None:
+            return
+        async with self._operation_lock:
+            await self._execute_forced_disconnect()
+
     async def get_time_offset(self) -> int:
         """
         Get the current display time offset from the device.

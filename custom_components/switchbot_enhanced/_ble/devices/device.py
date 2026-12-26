@@ -646,7 +646,13 @@ class SwitchbotBaseDevice:
                 self.rssi,
             )
             self._reset_disconnect_timer()
-            await self._start_notify()
+            try:
+                await self._start_notify()
+            except (Exception, asyncio.CancelledError):
+                # Never reuse a connection that cannot receive replies.
+                self._cancel_disconnect_timer()
+                await self._execute_disconnect_with_lock()
+                raise
 
     def _resolve_characteristics(self, services: BleakGATTServiceCollection) -> None:
         """Resolve characteristics."""

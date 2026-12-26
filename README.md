@@ -1,5 +1,9 @@
 # SwitchBot Meter Pro (Enhanced) for Home Assistant
 
+## Bluetooth settings in 2.1.1
+
+Scheduled settings reads wait for a recent Bluetooth broadcast. The integration allows up to 20 seconds per read and 40 seconds per batch, then releases the connection when idle. Temperature, humidity and CO₂ continue to come from broadcasts. The meter controls how often it measures CO₂.
+
 ## Guided CO₂ calibration in 2.1.0
 
 Refresh the Home Assistant page after updating. Open your Meter Pro CO₂ device and press **Calibrate CO2 sensor**. The first press only opens the wizard. Automations that previously pressed this button will no longer start a calibration.

@@ -983,3 +983,29 @@ async def test_calibration_blocks_other_commands():
     device._execute_command_locked = AsyncMock(return_value=b"\x01")
     await device._send_command_locked("570f680b02", b"")
     device._execute_command_locked.assert_awaited_once()
+
+
+async def test_settings_disconnect_respects_active_operation():
+    meter = create_device()
+    client = meter._client = AsyncMock()
+    async with meter._operation_lock:
+        await meter.disconnect_if_idle()
+        client.disconnect.assert_not_awaited()
+    await meter.disconnect_if_idle()
+    client.disconnect.assert_awaited_once()
+    assert meter._client is None
+
+
+async def test_notify_failure_drops_incomplete_connection(monkeypatch):
+    from custom_components.switchbot_enhanced._ble.devices import device
+
+    meter = create_device()
+    client = AsyncMock()
+    monkeypatch.setattr(device, "establish_connection", AsyncMock(return_value=client))
+    monkeypatch.setattr(meter, "_resolve_characteristics", lambda services: None)
+    monkeypatch.setattr(meter, "_start_notify", AsyncMock(side_effect=TimeoutError))
+    with pytest.raises(TimeoutError):
+        await meter._ensure_connected()
+    client.disconnect.assert_awaited_once()
+    assert meter._client is None
+    assert meter._disconnect_timer is None
