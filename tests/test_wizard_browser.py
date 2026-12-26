@@ -24,6 +24,7 @@ def test_dialog(width, height):
                 window.openWizard = (phase, remaining, outdoor_sensor) => f({...meter,phase,remaining,outdoor_sensor});
               }},
               callWS: async ({action}) => {
+                if (action === "signal") return window.signal || {rssi:-77,age:3};
                 calls.push(action);
                 const phase = {prepare:"waiting", start:"running", status:"finished",
                                done:"idle", cancel:"idle"}[action];
@@ -31,8 +32,21 @@ def test_dialog(width, height):
               }
             };
         }""")
+        page.evaluate("dark => document.querySelector('home-assistant').hass.themes = {darkMode:dark}", width == 360)
         page.add_script_tag(path=str(MODULE))
         page.evaluate("openWizard('place', 0)")
+        line = page.locator("#signal")
+        assert "Weak signal" in line.inner_text()
+        colors = set()
+        for rssi, age, level in [(-75, 2, "weak"), (-74, 3, "fair"), (-66, 4, "fair"),
+                                  (-65, 30, "good"), (-60, 31, "unknown"),
+                                  (None, 0, "unknown"), (-60, 2, "good")]:
+            page.evaluate("v => window.signal = v", {"rssi": rssi, "age": age})
+            page.clock.fast_forward(3100)
+            assert line.get_attribute("data-level") == level
+            colors.add(line.evaluate("el => getComputedStyle(el).backgroundColor"))
+        assert len(colors) == 4
+        assert "Good signal" in line.inner_text()
         next_button = page.locator("#next")
         assert next_button.bounding_box()["y"] + next_button.bounding_box()["height"] <= height
         next_button.click()

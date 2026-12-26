@@ -36,6 +36,15 @@
         button:disabled {opacity:.55;cursor:default}
         #clock {font-size:44px;font-weight:500;line-height:1.2;font-variant-numeric:tabular-nums;text-align:center;margin-top:18px}
         progress {width:100%;height:10px;accent-color:var(--primary-color,#007ca6)}
+        #signal {font-size:14px;margin:8px 0;font-weight:600}
+        #signal {border-radius:10px;padding:8px 10px;background:#edf0f4;color:#364152}
+        #signal[data-level="good"] {background:#dcfce7;color:#14532d}
+        #signal[data-level="fair"] {background:#fef3c7;color:#854000}
+        #signal[data-level="weak"] {background:#fee2e2;color:#991b1b}
+        .dark #signal {background:#303845;color:#e5e7eb}
+        .dark #signal[data-level="good"] {background:#123a2b;color:#86efac}
+        .dark #signal[data-level="fair"] {background:#49330e;color:#fde68a}
+        .dark #signal[data-level="weak"] {background:#481d25;color:#fecaca}
         #estimate {font-size:14px;margin-bottom:0}
         #error {color:var(--error-color,#b44120);font-size:14px}
         @media(max-height:740px), (max-width:380px){dialog{padding:17px;font-size:15px;line-height:1.35}nav{margin:10px 0 16px} h2{font-size:21px} li{margin:6px 0} aside{margin-top:12px;padding:10px} footer{margin-top:15px} button{padding:9px 12px}}
@@ -44,6 +53,7 @@
         <header><span id="name"></span><span id="step"></span></header>
         <nav aria-hidden="true"><i></i><i></i><i></i><i></i></nav>
         <h2 tabindex="-1" id="title" aria-live="polite"></h2>
+        <div id="signal" hidden></div>
         <div id="body"></div>
         <section hidden><div id="clock" role="timer"></div><progress aria-label="Time elapsed"></progress></section>
         <aside></aside><p hidden id="estimate"></p><p role="alert" id="error"></p>
@@ -51,12 +61,43 @@
       </dialog>`;
     const el = s => root.querySelector(s);
     const dialog = active = el("dialog");
+    dialog.classList.toggle("dark", !!hass()?.themes?.darkMode);
     const back = el("#back"), next = el("#next");
-    let timer, deadline, busy = false;
+    let timer, deadline, signalTimer, reading = false, busy = false;
+    async function updateSignal() {
+      if (reading || busy || !dialog.open) return;
+      const line = el("#signal");
+      reading = true;
+      try {
+        const {rssi, age} = await hass().callWS({
+          type: "switchbot_enhanced/calibration", action: "signal",
+          entity_id: state.entity_id, session: state.session
+        });
+        if (!dialog.open || busy) return;
+        const valid = Number.isFinite(rssi) && rssi > -127 && rssi < 0 && Number.isFinite(age);
+        const stale = valid && age > 30;
+        const level = !valid || stale ? "unknown" :
+          rssi >= -65 ? "good" : rssi > -75 ? "fair" : "weak";
+        line.dataset.level = level;
+        const label = {good:"Good signal", fair:"Fair signal", weak:"Weak signal",
+          unknown:"Signal may be stale"}[level];
+        line.textContent = !valid ? "Bluetooth signal unavailable" :
+          "Bluetooth · " + label + " · " + rssi + " dBm · heard " + age + "s ago";
+        if (level !== "good" && state.phase === "place") {
+          line.textContent += " Try a closer outdoor spot or open a window.";
+        }
+      } catch {
+        line.dataset.level = "unknown";
+        line.textContent = "Bluetooth signal unavailable";
+      } finally {
+        reading = false;
+      }
+    }
     el("#name").textContent = state.name;
     dialog.onclose = dialog.dismiss = () => {
       if (dialog.open) dialog.close();
       clearInterval(timer);
+      clearInterval(signalTimer);
       host.remove();
       if (active === dialog) active = null;
     };
@@ -65,7 +106,11 @@
       busy = true;
       back.disabled = next.disabled = true;
       el("#error").textContent = "";
-      if (action === "start") next.textContent = "Contacting meter…";
+      if (action === "start") {
+        next.textContent = "Connecting…";
+        el("#signal").dataset.level = "unknown";
+        el("#signal").textContent = "Allow up to 45 seconds. Keep the meter still.";
+      }
       try {
         const response = await hass().callWS({
           type: "switchbot_enhanced/calibration",
@@ -88,6 +133,13 @@
       }
     }
     function page(step, title, body, note, label, action) {
+      clearInterval(signalTimer);
+      const showSignal = step < 4 && state.phase !== "sending";
+      el("#signal").hidden = !showSignal;
+      if (showSignal) {
+        updateSignal();
+        signalTimer = setInterval(updateSignal, 3000);
+      }
       el("#step").textContent = "Step " + step + " of 4";
       root.querySelectorAll("i").forEach((bar, i) => bar.classList.toggle("on", i < step));
       el("#title").textContent = title;

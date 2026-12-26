@@ -1,5 +1,11 @@
 # SwitchBot Meter Pro (Enhanced) for Home Assistant
 
+## Bluetooth range in 2.1.3
+
+Before calibration, the wizard checks Home Assistant’s latest connectable Bluetooth advertisement every three seconds. A less negative signal is stronger. Green means good (−65 dBm or stronger), amber means fair (−66 through −74 dBm), and red means weak (−75 dBm or weaker). Gray means unavailable or more than 30 seconds old. See **Diagnostics → Bluetooth signal** on the device for the last measured strength in dBm. These are practical hints. Receiving a broadcast does not guarantee a two-way connection.
+
+If the signal is weak, try a closer outdoor spot or open a window. Repeat the outdoor minute after moving the meter. Allow up to 45 seconds for connection and acknowledgement. The wizard never resends a calibration command if the reply is lost.
+
 ## Optional outdoor estimate in 2.1.2
 
 Enable air quality in [Outdoor Environment](https://github.com/nuggetz/ha-outdoor-environment) to show a regional CO₂ estimate in the wizard. The wizard reads an existing Home Assistant sensor, even if renamed. It hides the estimate if the sensor is missing, unavailable, unreadable or ambiguous. Calibration works without this integration.

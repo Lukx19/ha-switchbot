@@ -619,3 +619,41 @@ async def test_usb_c_status_binary_sensor(mock_meter_pro_co2_coordinator):
     await sensor._async_read_value()
     device._override_state.assert_called_once_with({"power_type_c": False})
     assert sensor.is_on is False
+
+
+@pytest.mark.parametrize("disabled", ["integration", "user"])
+async def test_existing_bluetooth_signal(mock_meter_pro_co2_coordinator, disabled):
+    from custom_components.switchbot_enhanced import sensor
+
+    entry = MagicMock(runtime_data=mock_meter_pro_co2_coordinator, pref_disable_new_entities=False)
+    add = MagicMock()
+    with patch.object(sensor.er, "async_get") as get_registry:
+        registry = get_registry.return_value
+        registry.async_get_entity_id.return_value = "sensor.signal"
+        registry.async_get.return_value = MagicMock(
+            config_entry_id=entry.entry_id, disabled_by=sensor.er.RegistryEntryDisabler(disabled)
+        )
+        await async_setup_sensor(MagicMock(), entry, add)
+        if disabled == "integration":
+            registry.async_update_entity.assert_called_once_with("sensor.signal", disabled_by=None)
+        else:
+            registry.async_update_entity.assert_not_called()
+    signal, = [e for e in add.call_args.args[0] if isinstance(e, sensor.SwitchbotRSSISensor)]
+    assert signal.entity_registry_enabled_default
+    assert signal.native_unit_of_measurement == "dBm"
+
+
+async def test_signal_refresh_uses_scanner_cache(mock_meter_pro_co2_coordinator):
+    from custom_components.switchbot_enhanced import sensor
+
+    coord = mock_meter_pro_co2_coordinator
+    coord.connectable = True
+    signal = sensor.SwitchbotRSSISensor(coord, "rssi")
+    signal.hass = MagicMock()
+    with patch.object(sensor, "async_last_service_info") as lookup:
+        lookup.return_value.rssi = -72
+        assert signal.native_value == -72
+        lookup.return_value.rssi = -127
+        assert signal.native_value is None
+        await signal.async_update()
+        coord.device.update.assert_not_called()

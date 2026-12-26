@@ -144,8 +144,15 @@ async def test_real_ha_websocket_press_and_permissions(mock_meter_pro_co2_coordi
     conn.async_handle({**payload, "id": 2})
     await asyncio.sleep(0)
     assert json.loads(messages[-1])["result"]["phase"] == "waiting"
+    from unittest.mock import patch
+    with patch.object(cal.bluetooth, "async_last_service_info", return_value=MagicMock(
+        rssi=-77, time=cal.time.monotonic() - 3
+    )):
+        conn.async_handle({**payload, "id": 3, "action": "signal"})
+        await asyncio.sleep(0)
+        assert json.loads(messages[-1])["result"] == {"rssi": -77, "age": 3}
     user.permissions.check_entity.return_value = False
-    conn.async_handle({**payload, "id": 3, "action": "start"})
+    conn.async_handle({**payload, "id": 4, "action": "start"})
     await asyncio.sleep(0)
     assert json.loads(messages[-1])["error"]["code"] == "not_allowed"
     btn.coordinator.device.calibrate_co2_sensor.assert_not_awaited()
@@ -181,3 +188,13 @@ def test_optional_outdoor_sensor(monkeypatch):
     conn.user.permissions.check_entity.return_value = True
     hass.config_entries.async_entries.return_value.append(MagicMock(entry_id="away"))
     assert cal.outdoor_sensor(hass, conn) is None
+
+
+def test_signal_is_passive_and_reports_age(monkeypatch):
+    button = MagicMock()
+    lookup = MagicMock(return_value=None)
+    monkeypatch.setattr(cal.bluetooth, "async_last_service_info", lookup)
+    assert cal.signal_info(button) == {}
+    lookup.return_value = MagicMock(rssi=-77, time=cal.time.monotonic() - 13)
+    assert cal.signal_info(button) == {"rssi": -77, "age": 13}
+    button.coordinator.device.calibrate_co2_sensor.assert_not_called()

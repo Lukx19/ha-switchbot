@@ -19,9 +19,10 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later
 
 _LOGGER = logging.getLogger(__name__)
-URL = "/switchbot_enhanced/calibration-2.1.2.js"
+URL = "/switchbot_enhanced/calibration-2.1.3.js"
 BUTTONS = "switchbot_enhanced.calibration_buttons"
 CLIENTS = "switchbot_enhanced.calibration_clients"
+CONNECT_TIMEOUT = 45
 WAIT = 60
 DURATION = 300
 ACTIVE = ("sending", "running", "uncertain")
@@ -77,7 +78,7 @@ def allowed(connection, entity_id):
         vol.Required("entity_id"): str,
         vol.Required("session"): str,
         vol.Required("action"): vol.In(
-            ["prepare", "start", "status", "cancel", "done"]
+            ["prepare", "start", "status", "cancel", "done", "signal"]
         ),
     }
 )
@@ -89,12 +90,25 @@ async def advance(hass, connection, msg):
             msg["id"], "not_allowed", "Meter unavailable or access denied."
         )
         return
+    if msg["action"] == "signal":
+        connection.send_result(msg["id"], signal_info(wizard.button))
+        return
     try:
         result = await wizard.step(connection.user.id, msg["session"], msg["action"])
     except ValueError as err:
         connection.send_error(msg["id"], "invalid_step", str(err))
     else:
         connection.send_result(msg["id"], result)
+
+
+def signal_info(button):
+    """Report the connectable scanner's last advertisement without opening a link."""
+    info = bluetooth.async_last_service_info(
+        button.hass, button.coordinator.ble_device.address, connectable=True
+    )
+    if info is None:
+        return {}
+    return {"rssi": info.rssi, "age": max(0, int(time.monotonic() - info.time))}
 
 
 class Calibration:
@@ -208,13 +222,13 @@ class Calibration:
         # Set the guard before the first await. Never retry a lost acknowledgement.
         prepared_at = self.until
         self.phase = "sending"
-        self.until = time.time() + DURATION + 20
+        self.until = time.time() + DURATION + CONNECT_TIMEOUT
         meter = button.coordinator.device
         meter.calibration_write_attempted = False
         meter.calibration_active = settings.calibration_active = True
         button.async_write_ha_state()
         try:
-            async with settings.lock, asyncio.timeout(20):
+            async with settings.lock, asyncio.timeout(CONNECT_TIMEOUT):
                 button.coordinator.device._device = device
                 await button.coordinator.device.calibrate_co2_sensor()
         except (Exception, asyncio.CancelledError) as err:
@@ -224,8 +238,10 @@ class Calibration:
                 button.async_write_ha_state()
                 if isinstance(err, asyncio.CancelledError):
                     raise
+                _LOGGER.debug("Calibration connection failed before write", exc_info=True)
                 raise ValueError(
-                    "Could not connect. No command sent. Check Bluetooth range, then check status to retry."
+                    "Could not connect. No command sent. Close the SwitchBot app. "
+                    "If you move the meter closer outdoors, cancel and repeat the outdoor minute."
                 ) from err
             self.phase = "uncertain"
             _LOGGER.warning(
